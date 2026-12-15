@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Kapadia Law</title>
     <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-    <script src="kapadia.js?v=1.0.0"></script>
+    <script src="kapadia.js?v=1.1.0"></script>
     <link rel="stylesheet" href="taskpane.css" />
   </head>
   <body>
@@ -16,7 +16,7 @@
         <h1>Letterhead</h1>
       </div>
     </header>
-    <p class="lead">Puts the firm letterhead in the first-page header. The letter text stays as it is.</p>
+    <p class="lead">Puts the firm letterhead on the first page. The letter text stays as it is.</p>
     <button id="insert" type="button">Insert Letterhead</button>
     <button id="remove" type="button" class="secondary">Remove Letterhead</button>
     <p id="status" role="status"></p>
@@ -29,13 +29,8 @@
         document.getElementById("insert").addEventListener("click", function () {
           setStatus("Inserting the letterhead…");
           KapadiaLetterhead.runInsert()
-            .then(function (result) {
-              if (result.placement === "needs-title-page") {
-                var key = result.differentFirstPage === "unknown" ? "confirm" : "enable";
-                setStatus(KapadiaLetterhead.messages[key]);
-              } else {
-                setStatus(KapadiaLetterhead.messages.inserted);
-              }
+            .then(function () {
+              setStatus(KapadiaLetterhead.messages.inserted);
             })
             .catch(function (error) {
               console.error(error);

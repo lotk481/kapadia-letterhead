@@ -4,6 +4,9 @@ import { isEmptyHeader, isLetterhead } from "./detect.js";
 /** 518 twips, the template's distance from the page edge to the header. */
 export const HEADER_DISTANCE_POINTS = 25.9;
 
+/** Marks the letterhead block inserted at the top of the letter on Word for the web. */
+export const LETTERHEAD_TAG = "KapadiaLaw.Letterhead";
+
 const MAX_PEEK_BYTES = 20 * 1024 * 1024;
 
 function headerType(Word, kind) {
@@ -77,9 +80,41 @@ function readCompressedDocument(Office) {
   });
 }
 
+function tagControl(control, Word) {
+  control.tag = LETTERHEAD_TAG;
+  control.title = "Kapadia Law letterhead";
+  const appearance = Word.ContentControlAppearance;
+  control.appearance = appearance && appearance.hidden ? appearance.hidden : "Hidden";
+}
+
+/**
+ * Inserts the letterhead package at the start of the letter and wraps that
+ * inserted range in a content control. InsertLocation.start does not replace
+ * the paragraphs already in the document.
+ */
+async function placeBodyLetterhead(Word, payload, method) {
+  await Word.run(async (context) => {
+    const existing = context.document.contentControls.getByTag(LETTERHEAD_TAG);
+    existing.load("items");
+    await context.sync();
+    const previous = existing.items.slice();
+    const body = context.document.body;
+    const inserted =
+      method === "ooxml"
+        ? body.insertOoxml(payload.ooxml, Word.InsertLocation.start)
+        : body.insertFileFromBase64(payload.base64, Word.InsertLocation.start);
+    const control = inserted.insertContentControl();
+    tagControl(control, Word);
+    for (const old of previous) old.delete(false);
+    await context.sync();
+  });
+}
+
 /**
  * Word session used by the ribbon commands.
- * Writes section page setup and headers only. It does not read or write the letter body.
+ * Page setup and headers are used where Word supports them. On Word for the
+ * web the letterhead is inserted at the start of the letter. The existing
+ * letter paragraphs are not replaced, and the document is not uploaded.
  */
 export function createSession({ Word, Office }) {
   return {
@@ -152,6 +187,28 @@ export function createSession({ Word, Office }) {
       await Word.run(async (context) => {
         context.document.sections.getFirst().getHeader(type).clear();
         await context.sync();
+      });
+    },
+
+    async upsertBodyLetterhead(payload) {
+      try {
+        await placeBodyLetterhead(Word, payload, "ooxml");
+        return;
+      } catch (error) {
+        console.warn("Flat OPC was not inserted at the top of the letter.", error);
+      }
+      await placeBodyLetterhead(Word, payload, "base64");
+    },
+
+    async removeBodyLetterhead() {
+      return Word.run(async (context) => {
+        const controls = context.document.contentControls.getByTag(LETTERHEAD_TAG);
+        controls.load("items");
+        await context.sync();
+        const found = controls.items.slice();
+        for (const control of found) control.delete(false);
+        if (found.length) await context.sync();
+        return found.length > 0;
       });
     },
   };

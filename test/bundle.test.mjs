@@ -24,7 +24,15 @@ test("built add-in files point at one origin and include the letterhead", () => 
   assert.equal(manifest.includes("Kapadia Law"), true);
   assert.equal(bundle.includes("29 Walter Hammond Place"), true);
   assert.equal(bundle.includes("runInsert"), true);
+  assert.equal(bundle.includes("KapadiaLaw.Letterhead"), true);
+  assert.equal(bundle.includes("needs-title-page"), false);
   assert.equal(bundle.includes("[CLIENT NAMES]"), false);
+  const headers = JSON.parse(readFileSync(resolve(root, "public/staticwebapp.config.json"), "utf8"));
+  const csp = headers.globalHeaders["Content-Security-Policy"];
+  assert.equal(csp.includes("frame-ancestors"), true);
+  assert.equal(csp.includes("https://*.officeapps.live.com"), true);
+  assert.equal(csp.includes("https://*.office.com"), true);
+  assert.equal(JSON.stringify(headers).includes("X-Frame-Options"), false);
   assert.equal(bundle.includes("fill_letter"), false);
   execFileSync("python3", [
     "-c",

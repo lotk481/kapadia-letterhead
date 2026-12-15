@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { insertLetterhead, removeLetterhead } from "../src/addin/apply.js";
-import { createSession, HEADER_DISTANCE_POINTS } from "../src/addin/word.js";
+import { createSession, HEADER_DISTANCE_POINTS, LETTERHEAD_TAG } from "../src/addin/word.js";
 import { firstSectionHasTitlePg } from "../src/addin/zip-read.js";
 import { buildInsertPayload, buildSampleLetter } from "../src/letterhead/package.mjs";
 
@@ -23,19 +23,85 @@ function createHost(options = {}) {
       FirstPage: options.first || "",
       Primary: options.primary || "",
     },
+    paragraphs: ["Dear Client,", "Please review the enclosed trust."],
+    controls: [],
     calls: [],
     bodyReads: 0,
     fileReads: 0,
   };
+  if (options.seedControl) {
+    state.controls.push({
+      tag: LETTERHEAD_TAG,
+      title: "Kapadia Law letterhead",
+      appearance: "Hidden",
+      deleted: false,
+      delete(keepContent) {
+        state.calls.push(["cc-delete", keepContent]);
+        this.deleted = true;
+      },
+    });
+  }
+  function liveControls(tag) {
+    return state.controls.filter((item) => item.tag === tag && !item.deleted);
+  }
+  function insertedRange() {
+    return {
+      insertContentControl() {
+        const control = {
+          tag: "",
+          title: "",
+          appearance: "",
+          deleted: false,
+          delete(keepContent) {
+            state.calls.push(["cc-delete", keepContent]);
+            this.deleted = true;
+          },
+        };
+        state.controls.push(control);
+        return control;
+      },
+    };
+  }
   const Word = {
     HeaderFooterType: { firstPage: "FirstPage", primary: "Primary" },
-    InsertLocation: { replace: "Replace" },
+    InsertLocation: { replace: "Replace", start: "Start" },
+    ContentControlAppearance: { hidden: "Hidden" },
     async run(callback) {
       const context = {
         document: {
+          contentControls: {
+            getByTag(tag) {
+              return {
+                load() {
+                  state.calls.push(["cc-load", tag]);
+                },
+                get items() {
+                  return liveControls(tag);
+                },
+              };
+            },
+          },
           get body() {
             state.bodyReads += 1;
-            throw new Error("body was accessed");
+            if (!options.allowBody) throw new Error("body was accessed");
+            return {
+              insertOoxml(ooxml, loc) {
+                state.calls.push(["body-ooxml", loc]);
+                if (loc === "Replace") throw new Error("body replace is not allowed");
+                if (options.failOoxml) throw new Error("ooxml failed");
+                if (!String(ooxml).includes("29 Walter Hammond Place")) {
+                  throw new Error("ooxml is missing the letterhead");
+                }
+                if (String(ooxml).includes("<w:titlePg")) throw new Error("payload must not set titlePg");
+                return insertedRange();
+              },
+              insertFileFromBase64(b64, loc) {
+                state.calls.push(["body-base64", loc]);
+                if (loc === "Replace") throw new Error("body replace is not allowed");
+                if (b64 !== letterheadPayload.base64) throw new Error("unexpected package");
+                return insertedRange();
+              },
+            };
           },
           sections: {
             getFirst() {
@@ -128,9 +194,13 @@ function createHost(options = {}) {
   return { Word, Office, state };
 }
 
-test("the Word session never touches the document body", () => {
+test("the Word session does not rewrite or upload the letter", () => {
   const src = readFileSync(resolve(root, "src/addin/word.js"), "utf8");
-  assert.equal(src.includes(".body"), false);
+  assert.equal(src.includes("getOoxml"), false);
+  assert.equal(src.includes("body.insertOoxml(payload.ooxml, Word.InsertLocation.replace)"), false);
+  assert.equal(src.includes("body.insertFileFromBase64(payload.base64, Word.InsertLocation.replace)"), false);
+  assert.equal(src.includes("body.insertOoxml(payload.ooxml, Word.InsertLocation.start)"), true);
+  assert.equal(src.includes("Word.InsertLocation.replace"), true);
   assert.equal(src.includes("fetch("), false);
   assert.equal(src.includes("XMLHttpRequest"), false);
 });
@@ -180,23 +250,67 @@ test("without page setup, reads the package and still does not write later pages
   assert.equal(host.state.bodyReads, 0);
 });
 
-test("a document without Different First Page stores the letterhead only on the first-page header", async () => {
-  const plain = buildInsertPayload(source).docx;
-  assert.equal(await firstSectionHasTitlePg(plain), false);
-  assert.equal(await firstSectionHasTitlePg(buildSampleLetter(source)), true);
-  const host = createHost({ failFlag: true, fileBytes: plain });
+test("a document that already has Different First Page uses the header and drops a body copy", async () => {
+  const sample = buildSampleLetter(source);
+  const host = createHost({
+    failFlag: true,
+    fileBytes: sample,
+    seedControl: true,
+    primary: "Keep this running header",
+  });
   const session = createSession(host);
   const result = await insertLetterhead(session, letterheadPayload);
-  assert.deepEqual(result, { placement: "needs-title-page", differentFirstPage: false });
-  assert.equal(host.state.headers.Primary, "");
-  assert.equal(host.state.headers.FirstPage.includes("KAPADIA"), true);
+  assert.equal(result.placement, "first-page");
   assert.equal(host.state.bodyReads, 0);
+  assert.equal(host.state.headers.Primary, "Keep this running header");
+  assert.equal(host.state.controls.some((item) => item.tag === LETTERHEAD_TAG && !item.deleted), false);
+  assert.deepEqual(host.state.paragraphs, ["Dear Client,", "Please review the enclosed trust."]);
 });
 
-test("remove clears the letterhead header and leaves other headers and the body alone", async () => {
+test("Word on the web puts one letterhead at the start and leaves the letter text", async () => {
+  const plain = buildInsertPayload(source).docx;
+  assert.equal(await firstSectionHasTitlePg(plain), false);
+  assert.equal(letterheadPayload.ooxml.includes("<w:titlePg"), false);
+  const host = createHost({
+    failFlag: true,
+    allowBody: true,
+    fileBytes: plain,
+    first: "29 Walter Hammond Place KAPADIA",
+    primary: "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2",
+  });
+  const session = createSession(host);
+  const result = await insertLetterhead(session, letterheadPayload);
+  assert.deepEqual(result, { placement: "body-first-page", differentFirstPage: false });
+  assert.equal(host.state.headers.FirstPage, "");
+  assert.equal(host.state.headers.Primary, "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2");
+  assert.deepEqual(host.state.paragraphs, ["Dear Client,", "Please review the enclosed trust."]);
+  const live = host.state.controls.filter((item) => item.tag === LETTERHEAD_TAG && !item.deleted);
+  assert.equal(live.length, 1);
+  assert.equal(live[0].appearance, "Hidden");
+  assert.ok(host.state.calls.some((call) => call[0] === "body-ooxml" && call[1] === "Start"));
+
+  await insertLetterhead(session, letterheadPayload);
+  const again = host.state.controls.filter((item) => item.tag === LETTERHEAD_TAG && !item.deleted);
+  assert.equal(again.length, 1);
+  assert.deepEqual(host.state.paragraphs, ["Dear Client,", "Please review the enclosed trust."]);
+});
+
+test("Word on the web uses the docx package when flat OPC is rejected", async () => {
+  const plain = buildInsertPayload(source).docx;
+  const host = createHost({ failFlag: true, allowBody: true, failOoxml: true, fileBytes: plain });
+  const session = createSession(host);
+  await insertLetterhead(session, letterheadPayload);
+  assert.ok(host.state.calls.some((call) => call[0] === "body-ooxml" && call[1] === "Start"));
+  assert.ok(host.state.calls.some((call) => call[0] === "body-base64" && call[1] === "Start"));
+  assert.equal(host.state.controls.filter((item) => !item.deleted && item.tag === LETTERHEAD_TAG).length, 1);
+  assert.deepEqual(host.state.paragraphs, ["Dear Client,", "Please review the enclosed trust."]);
+});
+
+test("remove clears the letterhead header and leaves other headers and the letter text", async () => {
   const host = createHost({
     first: "29 Walter Hammond Place KAPADIA",
     primary: "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2",
+    seedControl: true,
   });
   const session = createSession(host);
   const result = await removeLetterhead(session);
@@ -204,4 +318,6 @@ test("remove clears the letterhead header and leaves other headers and the body 
   assert.equal(host.state.headers.FirstPage, "");
   assert.equal(host.state.headers.Primary, "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2");
   assert.equal(host.state.bodyReads, 0);
+  assert.equal(host.state.controls.some((item) => !item.deleted), false);
+  assert.deepEqual(host.state.paragraphs, ["Dear Client,", "Please review the enclosed trust."]);
 });

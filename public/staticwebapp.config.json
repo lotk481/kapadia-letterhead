@@ -1,0 +1,8 @@
+{
+  "globalHeaders": {
+    "Content-Security-Policy": "frame-ancestors https://*.office.com https://*.office365.com https://*.officeapps.live.com https://*.sharepoint.com https://*.microsoft365.com https://*.microsoft.com https://*.live.com"
+  },
+  "mimeTypes": {
+    ".xml": "text/xml"
+  }
+}

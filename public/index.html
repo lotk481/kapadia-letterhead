@@ -219,7 +219,7 @@
       </ol>
 
       <h2>Deploy it for the firm</h2>
-      <p class="note">Tejas can deploy this from the Microsoft 365 admin center. Word loads the pages below with no extra sign-in, so the add-in has to stay public. It contains only the letterhead.</p>
+      <p class="note">Tejas deploys this once from the Microsoft 365 admin center. Word on the web opens the add-in pages inside a frame, so the host must allow that. Host the <code>public</code> folder on Azure Static Web Apps, which reads <code>staticwebapp.config.json</code>, or on GitHub Pages. The pages have no sign-in and contain only the letterhead. Rebuild the manifest so every address is that site, then upload it.</p>
       <ol>
         <li>Sign in to the <a href="https://admin.microsoft.com">Microsoft 365 admin center</a> as a global admin.</li>
         <li>Open <strong>Settings</strong>, then <strong>Integrated apps</strong>. If Settings is hidden, choose <strong>Show all</strong> first.</li>
@@ -228,7 +228,7 @@
         <li>Choose <strong>Provide link to manifest file</strong> and paste <code id="manifest-url">manifest.xml on this site</code>. Or choose <strong>Upload manifest file</strong> and use the download on this page.</li>
         <li>Choose <strong>Validate</strong>, then <strong>Next</strong>.</li>
         <li>Assign it to the whole organization, or only to the people who send letters.</li>
-        <li>Review the permission. The add-in can read and write the open document so it can change the header. It does not send the document anywhere.</li>
+        <li>Review the permission. The add-in can read and write the open document so it can change the header or place the letterhead at the top of the letter. It does not send the document anywhere.</li>
         <li>Finish the deployment, then restart Word. The Kapadia Law group appears on the Home tab. Microsoft says this can take up to 24 hours, and sometimes longer.</li>
       </ol>
       <p class="note">If Upload custom apps is not on the page, use <strong>Settings → Integrated apps → Add-ins → Deploy Add-in</strong>, choose to upload a custom add-in, and use the same manifest.</p>
@@ -251,8 +251,8 @@
       <h2>Limits</h2>
       <ul>
         <li>Word for Windows and Word for Mac turn on Different First Page. The letterhead goes in the first-page header only.</li>
-        <li>Word on the web still cannot turn that setting on from an add-in. The letterhead is stored in the first-page header. If the setting is already on, it shows. If it is off, turn on Different First Page in the header tools. The letter text is not rewritten to flip the switch.</li>
-        <li>Insert Letterhead replaces the first-page header. A header already on page 1 is replaced. The letter body is not changed, and the page margins are not changed.</li>
+        <li>Word on the web cannot turn that setting on. When it is already on, the letterhead still goes in the first-page header. When it is off, the same letterhead is inserted at the top of the letter, so it shows on page 1 and page 2 stays clear. The words of the letter are left as they were.</li>
+        <li>On Word for Windows and Word for Mac, Insert Letterhead replaces the first-page header. On Word on the web, a second click replaces the letterhead block. Page margins are not changed.</li>
         <li>The header distance from the top edge is set to match the template, 0.36 inch, when Word allows it.</li>
         <li>Fonts are Calibri, Times New Roman, and Wingdings, which Microsoft 365 provides. The small separator on the attorney lines is the template’s Wingdings character, in the same place as the template.</li>
       </ul>

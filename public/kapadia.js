@@ -39,21 +39,25 @@ var KapadiaLetterhead = (() => {
     }
     const enabled = await session2.tryEnableDifferentFirstPage();
     const known = enabled ? true : await session2.peekDifferentFirstPage();
-    await session2.replaceHeader("FirstPage", payload2);
     if (known === true) {
+      await session2.replaceHeader("FirstPage", payload2);
       const primary = await session2.headerText("Primary");
-      if (isLetterhead(primary)) {
-        await session2.clearHeader("Primary");
-      }
+      if (isLetterhead(primary)) await session2.clearHeader("Primary");
+      await session2.removeBodyLetterhead();
       return { placement: "first-page", differentFirstPage: true };
     }
+    await session2.upsertBodyLetterhead(payload2);
+    for (const kind of ["FirstPage", "Primary"]) {
+      const text = await session2.headerText(kind);
+      if (isLetterhead(text)) await session2.clearHeader(kind);
+    }
     return {
-      placement: "needs-title-page",
+      placement: "body-first-page",
       differentFirstPage: known === false ? false : "unknown"
     };
   }
   async function removeLetterhead(session2) {
-    let removed = false;
+    let removed = await session2.removeBodyLetterhead();
     for (const kind of ["FirstPage", "Primary"]) {
       const text = await session2.headerText(kind);
       if (isLetterhead(text)) {
@@ -67,10 +71,8 @@ var KapadiaLetterhead = (() => {
   // src/addin/messages.js
   var messages = {
     inserted: "The letterhead is on the first page. The letter text was not changed.",
-    enable: "The letterhead is saved in the first-page header, and the letter text was not changed. This copy of Word cannot turn on Different First Page by itself, so the letterhead stays hidden until that setting is on. In the header tools, check Different First Page. Word for Windows and Word for Mac turn it on when you click Insert Letterhead.",
-    confirm: "The letterhead was placed in the first-page header, and the letter text was not changed. If you do not see it, turn on Different First Page in the header tools. Word for Windows and Word for Mac do that automatically.",
-    removed: "The Kapadia Law letterhead was removed from the header. The letter text was not changed.",
-    none: "No Kapadia Law letterhead was found in the header.",
+    removed: "The Kapadia Law letterhead was removed. The letter text was not changed.",
+    none: "No Kapadia Law letterhead was found.",
     error: "The letterhead could not be inserted. If the document is protected or read-only, change that and try again."
   };
 
@@ -136,6 +138,7 @@ var KapadiaLetterhead = (() => {
 
   // src/addin/word.js
   var HEADER_DISTANCE_POINTS = 25.9;
+  var LETTERHEAD_TAG = "KapadiaLaw.Letterhead";
   var MAX_PEEK_BYTES = 20 * 1024 * 1024;
   function headerType(Word2, kind) {
     const types = Word2.HeaderFooterType;
@@ -205,6 +208,26 @@ var KapadiaLetterhead = (() => {
       );
     });
   }
+  function tagControl(control, Word2) {
+    control.tag = LETTERHEAD_TAG;
+    control.title = "Kapadia Law letterhead";
+    const appearance = Word2.ContentControlAppearance;
+    control.appearance = appearance && appearance.hidden ? appearance.hidden : "Hidden";
+  }
+  async function placeBodyLetterhead(Word2, payload2, method) {
+    await Word2.run(async (context) => {
+      const existing = context.document.contentControls.getByTag(LETTERHEAD_TAG);
+      existing.load("items");
+      await context.sync();
+      const previous = existing.items.slice();
+      const body = context.document.body;
+      const inserted = method === "ooxml" ? body.insertOoxml(payload2.ooxml, Word2.InsertLocation.start) : body.insertFileFromBase64(payload2.base64, Word2.InsertLocation.start);
+      const control = inserted.insertContentControl();
+      tagControl(control, Word2);
+      for (const old of previous) old.delete(false);
+      await context.sync();
+    });
+  }
   function createSession({ Word: Word2, Office: Office2 }) {
     return {
       async tryEnableDifferentFirstPage() {
@@ -272,6 +295,26 @@ var KapadiaLetterhead = (() => {
         await Word2.run(async (context) => {
           context.document.sections.getFirst().getHeader(type).clear();
           await context.sync();
+        });
+      },
+      async upsertBodyLetterhead(payload2) {
+        try {
+          await placeBodyLetterhead(Word2, payload2, "ooxml");
+          return;
+        } catch (error) {
+          console.warn("Flat OPC was not inserted at the top of the letter.", error);
+        }
+        await placeBodyLetterhead(Word2, payload2, "base64");
+      },
+      async removeBodyLetterhead() {
+        return Word2.run(async (context) => {
+          const controls = context.document.contentControls.getByTag(LETTERHEAD_TAG);
+          controls.load("items");
+          await context.sync();
+          const found = controls.items.slice();
+          for (const control of found) control.delete(false);
+          if (found.length) await context.sync();
+          return found.length > 0;
         });
       }
     };

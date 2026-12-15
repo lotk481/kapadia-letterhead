@@ -1,9 +1,13 @@
 import { isLetterhead } from "./detect.js";
 
 /**
- * Puts the letterhead in the first-page header.
- * Does not write the document body. Page setup is attempted first so later
- * pages keep whatever header they already have.
+ * Puts the letterhead on page 1 only.
+ *
+ * Word for Windows and Word for Mac can turn on Different First Page, and a
+ * document that already has it keeps the real first-page header. Word on the
+ * web has no page-setup API, and importing OOXML drops w:titlePg, so the
+ * letterhead is inserted at the start of the letter instead of into the
+ * repeating header. Existing letter paragraphs are left in place.
  *
  * @param {object} session
  * @param {{ ooxml: string, base64: string }} payload
@@ -16,28 +20,32 @@ export async function insertLetterhead(session, payload) {
   const enabled = await session.tryEnableDifferentFirstPage();
   const known = enabled ? true : await session.peekDifferentFirstPage();
 
-  await session.replaceHeader("FirstPage", payload);
-
   if (known === true) {
+    await session.replaceHeader("FirstPage", payload);
     const primary = await session.headerText("Primary");
-    if (isLetterhead(primary)) {
-      await session.clearHeader("Primary");
-    }
+    if (isLetterhead(primary)) await session.clearHeader("Primary");
+    await session.removeBodyLetterhead();
     return { placement: "first-page", differentFirstPage: true };
   }
 
+  await session.upsertBodyLetterhead(payload);
+  for (const kind of ["FirstPage", "Primary"]) {
+    const text = await session.headerText(kind);
+    if (isLetterhead(text)) await session.clearHeader(kind);
+  }
   return {
-    placement: "needs-title-page",
+    placement: "body-first-page",
     differentFirstPage: known === false ? false : "unknown",
   };
 }
 
 /**
- * Clears a header only when it contains this firm's letterhead.
+ * Clears this firm's letterhead from the first-page header, the repeating
+ * header, and the block at the top of the letter. Other header text stays.
  * @param {object} session
  */
 export async function removeLetterhead(session) {
-  let removed = false;
+  let removed = await session.removeBodyLetterhead();
   for (const kind of ["FirstPage", "Primary"]) {
     const text = await session.headerText(kind);
     if (isLetterhead(text)) {

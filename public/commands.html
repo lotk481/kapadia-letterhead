@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Kapadia Law letterhead</title>
     <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-    <script src="kapadia.js?v=1.0.0"></script>
+    <script src="kapadia.js?v=1.1.0"></script>
   </head>
   <body>
     <p>This page runs inside Word. On the Home tab, choose Insert Letterhead.</p>
@@ -22,11 +22,6 @@
 
       function insertLetterhead(event) {
         KapadiaLetterhead.runInsert()
-          .then(function (result) {
-            if (result.placement === "needs-title-page") {
-              notify(result.differentFirstPage === "unknown" ? "confirm" : "enable");
-            }
-          })
           .catch(function (error) {
             console.error(error);
             notify("error");

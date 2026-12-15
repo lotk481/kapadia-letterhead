@@ -4,11 +4,11 @@
   xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
   xsi:type="TaskPaneApp">
   <Id>4b5fed66-43f4-45f6-a303-afd703759cf1</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.1.0.0</Version>
   <ProviderName>Law Offices of Tejas S. Kapadia, PC</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Kapadia Law Letterhead"/>
-  <Description DefaultValue="Inserts the Kapadia Law letterhead into the first-page header of a Word document. The letter text is not changed."/>
+  <Description DefaultValue="Inserts the Kapadia Law letterhead on the first page of a Word document. The letter text is not changed."/>
   <IconUrl DefaultValue="https://localhost:8080/assets/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="https://localhost:8080/assets/icon-64.png"/>
   <SupportUrl DefaultValue="https://kapadialaw.com/"/>
@@ -101,8 +101,8 @@
         <bt:String id="GetStarted.Title" DefaultValue="Insert the Kapadia Law letterhead"/>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="Insert.Tooltip" DefaultValue="Puts the firm's letterhead in the first-page header. The letter text is not changed, and later pages stay clear."/>
-        <bt:String id="Remove.Tooltip" DefaultValue="Removes the Kapadia Law letterhead from the header. The letter text is not changed."/>
+        <bt:String id="Insert.Tooltip" DefaultValue="Puts the firm's letterhead on the first page only. The letter text is not changed, and later pages stay clear."/>
+        <bt:String id="Remove.Tooltip" DefaultValue="Removes the Kapadia Law letterhead. The letter text is not changed."/>
         <bt:String id="GetStarted.Description" DefaultValue="On the Home tab, in Kapadia Law, choose Insert Letterhead."/>
       </bt:LongStrings>
     </Resources>
