@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
@@ -6,7 +6,7 @@ import { buildInsertPayload } from "../src/letterhead/package.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const originFlag = process.argv.find((arg) => arg.startsWith("--origin="));
-const origin = (originFlag ? originFlag.slice("--origin=".length) : process.env.ADDIN_ORIGIN || "https://localhost:8080").replace(/\/$/, "");
+const origin = (originFlag ? originFlag.slice("--origin=".length) : process.env.ADDIN_ORIGIN || "https://lotk481.github.io/kapadia-letterhead").replace(/\/$/, "");
 
 const source = {
   headerXml: readFileSync(resolve(root, "src/letterhead/source/header2.xml"), "utf8"),
@@ -30,6 +30,7 @@ copyFileSync(resolve(root, "src/letterhead/source/logo.png"), resolve(publicDir,
 
 const manifest = readFileSync(resolve(root, "src/manifest.template.xml"), "utf8").replaceAll("__ORIGIN__", origin);
 writeFileSync(resolve(publicDir, "manifest.xml"), manifest);
+writeFileSync(resolve(root, "manifest.xml"), manifest);
 
 await esbuild.build({
   absWorkingDir: root,
@@ -42,5 +43,10 @@ await esbuild.build({
   target: ["es2018"],
   legalComments: "none",
 });
+
+const distDir = resolve(root, "dist");
+rmSync(distDir, { recursive: true, force: true });
+cpSync(publicDir, distDir, { recursive: true });
+writeFileSync(resolve(distDir, ".nojekyll"), "");
 
 console.log("Built Kapadia Law letterhead for " + origin);

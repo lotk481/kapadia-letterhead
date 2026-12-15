@@ -40,39 +40,23 @@ The home page and the task pane, served locally:
 
 The pictures were rendered with LibreOffice from the original template and from a two-page letter whose first-page header is the template’s header file, byte for byte, including the logo. Page 2 of that letter has no letterhead. On a document with 1 inch side margins, the address still reads in full; the letterhead is slightly wider than the text block and sits about a tenth of an inch into the side margin.
 
-## Where to host it
+## Where it is hosted
 
-Word on the web loads `commands.html`, `taskpane.html`, and the icons inside a frame. The parent page is an Office host such as `https://word.office.com` or `https://*.officeapps.live.com`. The add-in pages have to be served with no `X-Frame-Options` header, and if a `Content-Security-Policy` is sent, its `frame-ancestors` must include those Office sites. A page cannot relax that with a meta tag. The files also have to load with no sign-in.
+Word on the web loads `commands.html`, `taskpane.html`, and the icons inside a frame. The parent page is an Office host such as `https://word.office.com` or `https://*.officeapps.live.com`. The add-in pages have to be served with no `X-Frame-Options` header, and with no `frame-ancestors` value that leaves Office out. A page cannot relax that with a meta tag. The files also have to load with no sign-in.
 
-Grok Build cannot be that host. Its publish path serves every page with headers that forbid framing, and a `vercel.json` `Content-Security-Policy` or `X-Frame-Options` does not change those headers. This repository has no published app yet, so there is no live response to inspect. Nothing was deployed to another host.
+Grok Build cannot be that host. Its publish path serves every page with headers that forbid framing. This add-in is not published there.
 
-Host the `public` folder on **Azure Static Web Apps**. That product can set the response headers, it stays in the firm’s Azure tenant, and the free plan is enough for these files. `public/staticwebapp.config.json` is already the header file Azure reads. It sets only `frame-ancestors` (so it does not block `office.js`) and does not set `X-Frame-Options`:
+The host is **GitHub Pages**: [https://lotk481.github.io/kapadia-letterhead/](https://lotk481.github.io/kapadia-letterhead/). The repository is [lotk481/kapadia-letterhead](https://github.com/lotk481/kapadia-letterhead). A push to `main` runs `.github/workflows/pages.yml`, which builds with `ADDIN_ORIGIN=https://lotk481.github.io/kapadia-letterhead` and publishes the `dist` folder. GitHub Pages sends no `X-Frame-Options` header. Manifest version **1.1.1.0** points every add-in URL at that origin. The same file is `manifest.xml` at the repository root and `public/manifest.xml`.
 
-```json
-{
-  "globalHeaders": {
-    "Content-Security-Policy": "frame-ancestors https://*.office.com https://*.office365.com https://*.officeapps.live.com https://*.sharepoint.com https://*.microsoft365.com https://*.microsoft.com https://*.live.com"
-  }
-}
-```
-
-1. In the firm’s Azure subscription, create a Static Web App and deploy the `public` folder as the app location. No build command is required.
-2. Confirm the headers: `curl -I https://<app>.azurestaticapps.net/commands.html`. The response should include `content-security-policy` with `frame-ancestors`, and it should not include `x-frame-options`.
-3. Rebuild the manifest with that origin, then deploy `public` again:
-
-```bash
-ADDIN_ORIGIN=https://<app>.azurestaticapps.net npm run build
-```
-
-**GitHub Pages** is the simpler alternative. On December 15, 2026, `https://pages.github.com` and `https://officedev.github.io/Office-Add-in-samples/` answered with neither `X-Frame-Options` nor `Content-Security-Policy`, so Office can frame them. Publish the `public` folder, run the same `curl -I` check, and rebuild the manifest with the `https://<user>.github.io/<repo>` origin. GitHub Pages cannot set `frame-ancestors`. If GitHub later sends a framing block, move the files to Azure.
-
-The manifest in this repo still names `https://localhost:8080`. That file is not ready to upload. There is no live frameable origin yet.
+`public/staticwebapp.config.json` remains for an Azure Static Web Apps move if GitHub later sends a framing block. It sets only `frame-ancestors` and does not set `X-Frame-Options`.
 
 ## Deploy it for the firm
 
-Tejas, as global admin, deploys the manifest once for the tenant after the files are on Azure or GitHub Pages.
+Tejas, as global admin, deploys the manifest once for the tenant. The Pages site is already live after the Actions deploy finishes.
 
-Manifest address: `https://<the-frameable-host>/manifest.xml`
+Manifest address: `https://lotk481.github.io/kapadia-letterhead/manifest.xml`
+
+The file to upload is also `manifest.xml` at the root of [lotk481/kapadia-letterhead](https://github.com/lotk481/kapadia-letterhead/blob/main/manifest.xml).
 
 1. Sign in to the [Microsoft 365 admin center](https://admin.microsoft.com) as a global admin.
 2. Open **Settings**, then **Integrated apps**. If Settings is hidden, choose **Show all** first.
@@ -105,7 +89,7 @@ Word on the web still has no page-setup API. `differentFirstPageHeaderFooter` is
 - **Word on the web.** Insert and Remove use WordApi 1.1 (`insertFileFromBase64`, `insertOoxml`, content controls, and `getFileAsync`), which Word on the web supports. The letterhead is in the body when Different First Page is off, and in the first-page header when a document already has that setting (the firm’s December template does). Page 2 stays clear in both cases. The body placement is lower on the page than the header placement.
 - **Word on iPad.** The manifest allows it because the add-in only requires WordApi 1.1. Page setup there follows the web behavior.
 - **First-page header.** When the header path runs, Insert replaces the whole first-page header. Later-page headers are left alone unless they contain this letterhead.
-- **Framing.** Word for Windows and Word for Mac load the command page as the top page. Word on the web frames it. Grok Build forbids that framing. Azure Static Web Apps is the host that can allow it. GitHub Pages currently allows it because it sends no framing header.
+- **Framing.** Word for Windows and Word for Mac load the command page as the top page. Word on the web frames it. Grok Build forbids that framing. GitHub Pages allows it because it sends no framing header.
 - **Wingdings.** The separator is the template’s Wingdings character `F074`, in the same place as the template. A PC without that font will substitute another symbol.
 
 ## Development

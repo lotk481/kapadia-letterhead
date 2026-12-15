@@ -219,13 +219,13 @@
       </ol>
 
       <h2>Deploy it for the firm</h2>
-      <p class="note">Tejas deploys this once from the Microsoft 365 admin center. Word on the web opens the add-in pages inside a frame, so the host must allow that. Host the <code>public</code> folder on Azure Static Web Apps, which reads <code>staticwebapp.config.json</code>, or on GitHub Pages. The pages have no sign-in and contain only the letterhead. Rebuild the manifest so every address is that site, then upload it.</p>
+      <p class="note">These pages are hosted at <a href="https://lotk481.github.io/kapadia-letterhead/">https://lotk481.github.io/kapadia-letterhead/</a>. Word on the web opens them inside a frame. This host sends no framing block. Tejas deploys the add-in once from the Microsoft 365 admin center. The pages have no sign-in and contain only the letterhead.</p>
       <ol>
         <li>Sign in to the <a href="https://admin.microsoft.com">Microsoft 365 admin center</a> as a global admin.</li>
         <li>Open <strong>Settings</strong>, then <strong>Integrated apps</strong>. If Settings is hidden, choose <strong>Show all</strong> first.</li>
         <li>Choose <strong>Upload custom apps</strong>.</li>
         <li>Set the app type to <strong>Office Add-in</strong>.</li>
-        <li>Choose <strong>Provide link to manifest file</strong> and paste <code id="manifest-url">manifest.xml on this site</code>. Or choose <strong>Upload manifest file</strong> and use the download on this page.</li>
+        <li>Choose <strong>Upload manifest file</strong> and use the download on this page. Or choose <strong>Provide link to manifest file</strong> and paste <code id="manifest-url">https://lotk481.github.io/kapadia-letterhead/manifest.xml</code>.</li>
         <li>Choose <strong>Validate</strong>, then <strong>Next</strong>.</li>
         <li>Assign it to the whole organization, or only to the people who send letters.</li>
         <li>Review the permission. The add-in can read and write the open document so it can change the header or place the letterhead at the top of the letter. It does not send the document anywhere.</li>
@@ -260,8 +260,10 @@
     </main>
     <script>
       var node = document.getElementById("manifest-url");
-      if (node && location.origin && location.origin !== "null") {
-        node.textContent = location.origin + "/manifest.xml";
+      if (node && location.protocol !== "file:") {
+        var base = location.href;
+        if (!/\/[^/]+\.[^/]+$/.test(base) && !base.endsWith("/")) base += "/";
+        node.textContent = new URL("manifest.xml", base).href;
       }
     </script>
   </body>

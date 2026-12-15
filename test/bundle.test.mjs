@@ -18,7 +18,14 @@ test("dialog text matches the shared messages", () => {
 test("built add-in files point at one origin and include the letterhead", () => {
   const manifest = readFileSync(resolve(root, "public/manifest.xml"), "utf8");
   const bundle = readFileSync(resolve(root, "public/kapadia.js"), "utf8");
+  const rootManifest = readFileSync(resolve(root, "manifest.xml"), "utf8");
+  const distManifest = readFileSync(resolve(root, "dist/manifest.xml"), "utf8");
   assert.equal(manifest.includes("__ORIGIN__"), false);
+  assert.equal(manifest.includes("localhost"), false);
+  assert.equal(manifest.includes("https://lotk481.github.io/kapadia-letterhead/"), true);
+  assert.equal(manifest.includes("<Version>1.1.1.0</Version>"), true);
+  assert.equal(rootManifest, manifest);
+  assert.equal(distManifest, manifest);
   assert.equal(manifest.includes("Insert Letterhead"), true);
   assert.equal(manifest.includes("removeLetterhead"), true);
   assert.equal(manifest.includes("Kapadia Law"), true);
