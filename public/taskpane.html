@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kapadia Law</title>
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+    <script src="kapadia.js?v=1.0.0"></script>
+    <link rel="stylesheet" href="taskpane.css" />
+  </head>
+  <body>
+    <header>
+      <img src="assets/logo.png" alt="" width="42" height="40" />
+      <div>
+        <p class="firm">Kapadia Law</p>
+        <h1>Letterhead</h1>
+      </div>
+    </header>
+    <p class="lead">Puts the firm letterhead in the first-page header. The letter text stays as it is.</p>
+    <button id="insert" type="button">Insert Letterhead</button>
+    <button id="remove" type="button" class="secondary">Remove Letterhead</button>
+    <p id="status" role="status"></p>
+    <script>
+      var statusNode = document.getElementById("status");
+      function setStatus(text) {
+        statusNode.textContent = text;
+      }
+      Office.onReady(function () {
+        document.getElementById("insert").addEventListener("click", function () {
+          setStatus("Inserting the letterhead…");
+          KapadiaLetterhead.runInsert()
+            .then(function (result) {
+              if (result.placement === "needs-title-page") {
+                var key = result.differentFirstPage === "unknown" ? "confirm" : "enable";
+                setStatus(KapadiaLetterhead.messages[key]);
+              } else {
+                setStatus(KapadiaLetterhead.messages.inserted);
+              }
+            })
+            .catch(function (error) {
+              console.error(error);
+              setStatus(KapadiaLetterhead.messages.error);
+            });
+        });
+        document.getElementById("remove").addEventListener("click", function () {
+          setStatus("Removing the letterhead…");
+          KapadiaLetterhead.runRemove()
+            .then(function (result) {
+              setStatus(KapadiaLetterhead.messages[result.removed ? "removed" : "none"]);
+            })
+            .catch(function (error) {
+              console.error(error);
+              setStatus(KapadiaLetterhead.messages.error);
+            });
+        });
+      });
+    </script>
+  </body>
+</html>

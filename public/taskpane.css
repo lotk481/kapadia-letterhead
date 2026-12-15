@@ -1,0 +1,55 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #f7f5f1;
+  color: #1f2a44;
+  font: 14px/1.4 Calibri, Carlito, "Segoe UI", sans-serif;
+}
+body {
+  padding: 18px 16px 24px;
+}
+header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+header img {
+  width: 42px;
+  height: 40px;
+}
+.firm {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+h1 {
+  margin: 0;
+  font: 700 20px/1.1 "Times New Roman", "Liberation Serif", Times, serif;
+}
+.lead {
+  color: #404040;
+}
+button {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  border: 1px solid #1f2a44;
+  background: #1f2a44;
+  color: #fff;
+  font: 600 14px/1 Calibri, Carlito, "Segoe UI", sans-serif;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+button.secondary {
+  background: #fff;
+  color: #1f2a44;
+}
+button:focus-visible {
+  outline: 2px solid #1f2a44;
+  outline-offset: 2px;
+}
+#status {
+  min-height: 3em;
+  color: #404040;
+}

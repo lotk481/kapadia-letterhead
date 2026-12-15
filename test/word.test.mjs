@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { insertLetterhead, removeLetterhead } from "../src/addin/apply.js";
+import { createSession, HEADER_DISTANCE_POINTS } from "../src/addin/word.js";
+import { firstSectionHasTitlePg } from "../src/addin/zip-read.js";
+import { buildInsertPayload, buildSampleLetter } from "../src/letterhead/package.mjs";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const source = {
+  headerXml: readFileSync(resolve(root, "src/letterhead/source/header2.xml"), "utf8"),
+  headerRels: readFileSync(resolve(root, "src/letterhead/source/header2.xml.rels"), "utf8"),
+  logo: readFileSync(resolve(root, "src/letterhead/source/logo.png")),
+};
+const payload = buildInsertPayload(source);
+const letterheadPayload = { ooxml: payload.ooxml, base64: payload.base64 };
+
+function createHost(options = {}) {
+  const state = {
+    headers: {
+      FirstPage: options.first || "",
+      Primary: options.primary || "",
+    },
+    calls: [],
+    bodyReads: 0,
+    fileReads: 0,
+  };
+  const Word = {
+    HeaderFooterType: { firstPage: "FirstPage", primary: "Primary" },
+    InsertLocation: { replace: "Replace" },
+    async run(callback) {
+      const context = {
+        document: {
+          get body() {
+            state.bodyReads += 1;
+            throw new Error("body was accessed");
+          },
+          sections: {
+            getFirst() {
+              return {
+                pageSetup: {
+                  set differentFirstPageHeaderFooter(value) {
+                    state.calls.push(["flag", value]);
+                    if (options.failFlag) throw new Error("page setup unsupported");
+                  },
+                  set headerDistance(value) {
+                    state.calls.push(["distance", value]);
+                    if (options.failDistance) throw new Error("distance unsupported");
+                  },
+                },
+                getHeader(type) {
+                  return {
+                    getRange() {
+                      return {
+                        get text() {
+                          return state.headers[type];
+                        },
+                        load(prop) {
+                          state.calls.push(["load", type, prop]);
+                        },
+                        insertOoxml(ooxml, loc) {
+                          state.calls.push(["ooxml", type, loc]);
+                          if (options.failOoxml) throw new Error("ooxml failed");
+                          if (!String(ooxml).includes("29 Walter Hammond Place")) {
+                            throw new Error("ooxml is missing the letterhead");
+                          }
+                          state.headers[type] = "29 Walter Hammond Place KAPADIA";
+                        },
+                        insertFileFromBase64(b64, loc) {
+                          state.calls.push(["base64", type, loc]);
+                          if (b64 !== letterheadPayload.base64) throw new Error("unexpected package");
+                          state.headers[type] = "29 Walter Hammond Place KAPADIA";
+                        },
+                      };
+                    },
+                    clear() {
+                      state.calls.push(["clear", type]);
+                      state.headers[type] = "";
+                    },
+                  };
+                },
+              };
+            },
+          },
+        },
+        async sync() {
+          state.calls.push(["sync"]);
+        },
+      };
+      return callback(context);
+    },
+  };
+
+  const bytes = options.fileBytes || new Uint8Array();
+  const Office = {
+    AsyncResultStatus: { Succeeded: "succeeded", Failed: "failed" },
+    FileType: { Compressed: "compressed" },
+    context: {
+      document: {
+        getFileAsync(type, opts, callback) {
+          state.fileReads += 1;
+          if (options.failFile) {
+            callback({ status: "failed", error: new Error("file unavailable") });
+            return;
+          }
+          const data = Array.from(bytes);
+          const sliceSize = 80;
+          const slices = [];
+          for (let i = 0; i < data.length; i += sliceSize) slices.push(data.slice(i, i + sliceSize));
+          if (slices.length === 0) slices.push([]);
+          const file = {
+            sliceCount: slices.length,
+            getSliceAsync(index, done) {
+              done({ status: "succeeded", value: { data: slices[index] } });
+            },
+            closeAsync(done) {
+              state.calls.push(["file-closed"]);
+              if (done) done();
+            },
+          };
+          callback({ status: "succeeded", value: file });
+        },
+      },
+    },
+  };
+  return { Word, Office, state };
+}
+
+test("the Word session never touches the document body", () => {
+  const src = readFileSync(resolve(root, "src/addin/word.js"), "utf8");
+  assert.equal(src.includes(".body"), false);
+  assert.equal(src.includes("fetch("), false);
+  assert.equal(src.includes("XMLHttpRequest"), false);
+});
+
+test("insert turns on different first page, sets header distance, and replaces the first-page header", async () => {
+  const host = createHost({ primary: "29 Walter Hammond Place KAPADIA" });
+  const session = createSession(host);
+  const result = await insertLetterhead(session, letterheadPayload);
+  assert.equal(result.placement, "first-page");
+  assert.equal(host.state.bodyReads, 0);
+  assert.equal(host.state.fileReads, 0);
+  assert.equal(host.state.headers.Primary, "");
+  const flat = host.state.calls.flat();
+  assert.ok(flat.indexOf("flag") < flat.indexOf("ooxml"));
+  assert.ok(host.state.calls.some((call) => call[0] === "flag" && call[1] === true));
+  assert.ok(host.state.calls.some((call) => call[0] === "distance" && call[1] === HEADER_DISTANCE_POINTS));
+  assert.ok(host.state.calls.some((call) => call[0] === "ooxml" && call[1] === "FirstPage" && call[2] === "Replace"));
+  assert.equal(HEADER_DISTANCE_POINTS, 25.9);
+});
+
+test("header distance can fail without giving up on different first page", async () => {
+  const host = createHost({ failDistance: true });
+  const session = createSession(host);
+  const result = await insertLetterhead(session, letterheadPayload);
+  assert.equal(result.differentFirstPage, true);
+  assert.equal(host.state.headers.FirstPage.includes("KAPADIA"), true);
+});
+
+test("falls back to the docx package when flat OPC is rejected", async () => {
+  const host = createHost({ failOoxml: true });
+  const session = createSession(host);
+  await insertLetterhead(session, letterheadPayload);
+  assert.ok(host.state.calls.some((call) => call[0] === "base64" && call[1] === "FirstPage" && call[2] === "Replace"));
+  assert.equal(host.state.bodyReads, 0);
+});
+
+test("without page setup, reads the package and still does not write later pages or the body", async () => {
+  const sample = buildSampleLetter(source);
+  const host = createHost({ failFlag: true, fileBytes: sample, primary: "Keep this running header" });
+  const session = createSession(host);
+  const result = await insertLetterhead(session, letterheadPayload);
+  assert.equal(result.placement, "first-page");
+  assert.equal(result.differentFirstPage, true);
+  assert.equal(host.state.headers.Primary, "Keep this running header");
+  assert.equal(host.state.fileReads, 1);
+  assert.ok(host.state.calls.some((call) => call[0] === "file-closed"));
+  assert.equal(host.state.bodyReads, 0);
+});
+
+test("a document without Different First Page stores the letterhead only on the first-page header", async () => {
+  const plain = buildInsertPayload(source).docx;
+  assert.equal(await firstSectionHasTitlePg(plain), false);
+  assert.equal(await firstSectionHasTitlePg(buildSampleLetter(source)), true);
+  const host = createHost({ failFlag: true, fileBytes: plain });
+  const session = createSession(host);
+  const result = await insertLetterhead(session, letterheadPayload);
+  assert.deepEqual(result, { placement: "needs-title-page", differentFirstPage: false });
+  assert.equal(host.state.headers.Primary, "");
+  assert.equal(host.state.headers.FirstPage.includes("KAPADIA"), true);
+  assert.equal(host.state.bodyReads, 0);
+});
+
+test("remove clears the letterhead header and leaves other headers and the body alone", async () => {
+  const host = createHost({
+    first: "29 Walter Hammond Place KAPADIA",
+    primary: "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2",
+  });
+  const session = createSession(host);
+  const result = await removeLetterhead(session);
+  assert.equal(result.removed, true);
+  assert.equal(host.state.headers.FirstPage, "");
+  assert.equal(host.state.headers.Primary, "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2");
+  assert.equal(host.state.bodyReads, 0);
+});

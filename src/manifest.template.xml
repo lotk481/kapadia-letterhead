@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+  xsi:type="TaskPaneApp">
+  <Id>4b5fed66-43f4-45f6-a303-afd703759cf1</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>Law Offices of Tejas S. Kapadia, PC</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="Kapadia Law Letterhead"/>
+  <Description DefaultValue="Inserts the Kapadia Law letterhead into the first-page header of a Word document. The letter text is not changed."/>
+  <IconUrl DefaultValue="__ORIGIN__/assets/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="__ORIGIN__/assets/icon-64.png"/>
+  <SupportUrl DefaultValue="https://kapadialaw.com/"/>
+  <AppDomains>
+    <AppDomain>__ORIGIN__</AppDomain>
+    <AppDomain>https://kapadialaw.com</AppDomain>
+    <AppDomain>https://www.kapadialaw.com</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Document"/>
+  </Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.1">
+      <Set Name="WordApi" MinVersion="1.1"/>
+    </Sets>
+  </Requirements>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="__ORIGIN__/taskpane.html"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Document">
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="GetStarted.Title"/>
+            <Description resid="GetStarted.Description"/>
+            <LearnMoreUrl resid="GetStarted.LearnMoreUrl"/>
+          </GetStarted>
+          <FunctionFile resid="Commands.Url"/>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="KapadiaLaw.Group">
+                <Label resid="Group.Label"/>
+                <Icon>
+                  <bt:Image size="16" resid="Icon.16"/>
+                  <bt:Image size="32" resid="Icon.32"/>
+                  <bt:Image size="80" resid="Icon.80"/>
+                </Icon>
+                <Control xsi:type="Button" id="KapadiaLaw.InsertLetterhead">
+                  <Label resid="Insert.Label"/>
+                  <Supertip>
+                    <Title resid="Insert.Label"/>
+                    <Description resid="Insert.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16"/>
+                    <bt:Image size="32" resid="Icon.32"/>
+                    <bt:Image size="80" resid="Icon.80"/>
+                  </Icon>
+                  <Action xsi:type="ExecuteFunction">
+                    <FunctionName>insertLetterhead</FunctionName>
+                  </Action>
+                </Control>
+                <Control xsi:type="Button" id="KapadiaLaw.RemoveLetterhead">
+                  <Label resid="Remove.Label"/>
+                  <Supertip>
+                    <Title resid="Remove.Label"/>
+                    <Description resid="Remove.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16"/>
+                    <bt:Image size="32" resid="Icon.32"/>
+                    <bt:Image size="80" resid="Icon.80"/>
+                  </Icon>
+                  <Action xsi:type="ExecuteFunction">
+                    <FunctionName>removeLetterhead</FunctionName>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon.16" DefaultValue="__ORIGIN__/assets/icon-16.png"/>
+        <bt:Image id="Icon.32" DefaultValue="__ORIGIN__/assets/icon-32.png"/>
+        <bt:Image id="Icon.80" DefaultValue="__ORIGIN__/assets/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Commands.Url" DefaultValue="__ORIGIN__/commands.html"/>
+        <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="__ORIGIN__/"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="Group.Label" DefaultValue="Kapadia Law"/>
+        <bt:String id="Insert.Label" DefaultValue="Insert Letterhead"/>
+        <bt:String id="Remove.Label" DefaultValue="Remove Letterhead"/>
+        <bt:String id="GetStarted.Title" DefaultValue="Insert the Kapadia Law letterhead"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="Insert.Tooltip" DefaultValue="Puts the firm's letterhead in the first-page header. The letter text is not changed, and later pages stay clear."/>
+        <bt:String id="Remove.Tooltip" DefaultValue="Removes the Kapadia Law letterhead from the header. The letter text is not changed."/>
+        <bt:String id="GetStarted.Description" DefaultValue="On the Home tab, in Kapadia Law, choose Insert Letterhead."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

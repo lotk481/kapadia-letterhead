@@ -1,0 +1,46 @@
+import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import esbuild from "esbuild";
+import { buildInsertPayload } from "../src/letterhead/package.mjs";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const originFlag = process.argv.find((arg) => arg.startsWith("--origin="));
+const origin = (originFlag ? originFlag.slice("--origin=".length) : process.env.ADDIN_ORIGIN || "https://localhost:8080").replace(/\/$/, "");
+
+const source = {
+  headerXml: readFileSync(resolve(root, "src/letterhead/source/header2.xml"), "utf8"),
+  headerRels: readFileSync(resolve(root, "src/letterhead/source/header2.xml.rels"), "utf8"),
+  logo: readFileSync(resolve(root, "src/letterhead/source/logo.png")),
+};
+
+const payload = buildInsertPayload(source);
+const generatedDir = resolve(root, "src/generated");
+mkdirSync(generatedDir, { recursive: true });
+writeFileSync(
+  resolve(generatedDir, "payload.js"),
+  "export const payload = " +
+    JSON.stringify({ ooxml: payload.ooxml, base64: payload.base64 }) +
+    ";\n"
+);
+
+const publicDir = resolve(root, "public");
+mkdirSync(resolve(publicDir, "assets"), { recursive: true });
+copyFileSync(resolve(root, "src/letterhead/source/logo.png"), resolve(publicDir, "assets/logo.png"));
+
+const manifest = readFileSync(resolve(root, "src/manifest.template.xml"), "utf8").replaceAll("__ORIGIN__", origin);
+writeFileSync(resolve(publicDir, "manifest.xml"), manifest);
+
+await esbuild.build({
+  absWorkingDir: root,
+  entryPoints: ["src/addin/entry.js"],
+  bundle: true,
+  format: "iife",
+  globalName: "KapadiaLetterhead",
+  outfile: "public/kapadia.js",
+  platform: "browser",
+  target: ["es2018"],
+  legalComments: "none",
+});
+
+console.log("Built Kapadia Law letterhead for " + origin);

@@ -1,0 +1,15 @@
+{
+  "name": "kapadia-letterhead",
+  "private": true,
+  "type": "module",
+  "description": "Word add-in that inserts the Kapadia Law letterhead into the first-page header.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test test/*.test.mjs",
+    "validate": "office-addin-manifest validate public/manifest.xml"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "office-addin-manifest": "^1.13.6"
+  }
+}

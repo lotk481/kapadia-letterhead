@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kapadia Law letterhead for Word</title>
+    <link rel="icon" href="assets/icon-32.png" />
+    <style>
+      :root {
+        --navy: #1f2a44;
+        --ink: #404040;
+        --paper: #f4f1eb;
+        --line: #d9d3c7;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--paper);
+        color: var(--navy);
+        font: 16px/1.5 Calibri, Carlito, "Segoe UI", "Liberation Sans", sans-serif;
+      }
+      a { color: var(--navy); }
+      .top {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: center;
+        padding: 18px 28px;
+        background: var(--navy);
+        color: #fff;
+      }
+      .top p { margin: 0; }
+      .brand {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .brand img { width: 36px; height: 34px; }
+      .brand strong {
+        display: block;
+        font: 700 18px/1.1 "Times New Roman", "Liberation Serif", Times, serif;
+        letter-spacing: 0.01em;
+      }
+      .brand span {
+        display: block;
+        margin-top: 2px;
+        color: #d5d8e0;
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+      .top a { color: #fff; }
+      main {
+        width: min(980px, calc(100% - 32px));
+        margin: 0 auto;
+        padding: 28px 0 64px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font: 700 34px/1.15 "Times New Roman", "Liberation Serif", Times, serif;
+      }
+      .intro { max-width: 40rem; color: var(--ink); margin-top: 0; }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 18px 0 28px; }
+      .button {
+        display: inline-block;
+        background: var(--navy);
+        color: #fff;
+        text-decoration: none;
+        padding: 10px 16px;
+        font-weight: 600;
+      }
+      .button:focus-visible, a:focus-visible { outline: 2px solid var(--navy); outline-offset: 3px; }
+      .sheets { display: grid; gap: 22px; }
+      .sheet {
+        background: #fff;
+        border: 1px solid var(--line);
+        box-shadow: 0 10px 28px rgba(31, 42, 68, 0.08);
+        width: min(8.5in, 100%);
+        padding: 0.36in 0.88in 0.45in;
+      }
+      .sheet-next { padding-top: 0.7in; min-height: 2.4in; }
+      .kicker {
+        margin: 0 0 8px;
+        color: var(--ink);
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .lh {
+        display: grid;
+        grid-template-columns: 0.881in 3.215in 2.644in;
+        align-items: end;
+      }
+      .lh img { width: 0.632in; height: 0.6in; display: block; }
+      .eyebrow {
+        margin: 0;
+        color: var(--navy);
+        font-size: 8.5pt;
+        letter-spacing: 2pt;
+      }
+      .name {
+        margin: 1pt 0 0;
+        color: var(--navy);
+        font: 700 19pt/1.05 "Times New Roman", "Liberation Serif", Times, serif;
+        letter-spacing: 0.5pt;
+      }
+      .contact { margin: 0; text-align: right; color: var(--ink); font-size: 8.5pt; line-height: 1.35; }
+      .contact p { margin: 1pt 0; }
+      .contact b { color: var(--navy); font-weight: 700; }
+      .contact a { color: var(--ink); text-decoration: none; }
+      .rule { margin: 8pt 0 0; border-top: 0.75pt solid var(--navy); padding-top: 5pt; }
+      .attorney {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0;
+        color: var(--ink);
+        font-size: 9pt;
+      }
+      .attorney sup { font-size: 0.72em; }
+      .dia {
+        display: inline-block;
+        width: 0.32em;
+        height: 0.32em;
+        margin: 0 0.15em 0.12em;
+        background: var(--ink);
+        transform: rotate(45deg);
+        vertical-align: super;
+      }
+      .after { height: 0.3in; }
+      .body-sample { margin: 0; color: #6d6a64; font-size: 11pt; }
+      h2 {
+        margin: 36px 0 8px;
+        font: 700 24px/1.2 "Times New Roman", "Liberation Serif", Times, serif;
+      }
+      ol, ul { color: var(--ink); padding-left: 1.2em; }
+      li { margin: 6px 0; }
+      code {
+        font-family: "Liberation Mono", ui-monospace, monospace;
+        font-size: 0.92em;
+        background: #fff;
+        padding: 1px 4px;
+      }
+      table { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }
+      th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+      th { color: var(--navy); font-weight: 600; }
+      .note { color: var(--ink); }
+      footer {
+        margin-top: 28px;
+        color: var(--ink);
+        font-size: 14px;
+      }
+      @media (max-width: 760px) {
+        .sheet { overflow-x: auto; padding-left: 16px; padding-right: 16px; }
+        h1 { font-size: 28px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <img src="assets/logo.png" alt="" />
+        <p>
+          <strong>Law Offices of Tejas S. Kapadia, PC</strong>
+          <span>Letterhead for Word</span>
+        </p>
+      </div>
+      <a href="https://kapadialaw.com/">kapadialaw.com</a>
+    </header>
+    <main>
+      <h1>Insert Letterhead</h1>
+      <p class="intro">A Word ribbon button for the firm. It places the current letterhead in the first-page header and leaves the letter text alone. Later pages stay clear.</p>
+      <div class="actions">
+        <a class="button" href="manifest.xml" download="manifest.xml">Download manifest.xml</a>
+        <span>Home tab, group <strong>Kapadia Law</strong></span>
+      </div>
+
+      <div class="sheets">
+        <article class="sheet" aria-label="First page with the Kapadia Law letterhead">
+          <p class="kicker">Page 1</p>
+          <div class="lh">
+            <img src="assets/logo.png" alt="Kapadia Law scales" />
+            <div>
+              <p class="eyebrow">LAW OFFICES OF</p>
+              <p class="name">TEJAS S. KAPADIA PC</p>
+            </div>
+            <div class="contact">
+              <p>29 Walter Hammond Place, Waldwick, NJ 07463</p>
+              <p><b>T</b>&nbsp;&nbsp;(201) 632-1529</p>
+              <p><b>F</b>&nbsp;&nbsp;(201) 447-2922</p>
+              <p><a href="mailto:tejas@kapadialaw.com">tejas@kapadialaw.com</a></p>
+              <p><a href="mailto:michelle@kapadialaw.com">michelle@kapadialaw.com</a></p>
+            </div>
+          </div>
+          <div class="rule">
+            <p class="attorney">
+              <span>Tejas S. Kapadia<sup>*</sup><i class="dia"></i></span>
+              <span><sup>*</sup>Licensed in NJ, NY &amp; NJ Federal Bar</span>
+            </p>
+            <p class="attorney">
+              <span>Michelle A. Ali<sup>*</sup></span>
+              <span><i class="dia"></i>Enrolled Agent with the IRS</span>
+            </p>
+          </div>
+          <div class="after"></div>
+          <p class="body-sample">The letter itself is not edited.</p>
+        </article>
+        <article class="sheet sheet-next" aria-label="Later page without letterhead">
+          <p class="kicker">Page 2 and after</p>
+          <p class="body-sample">No letterhead. An existing running header on later pages is left in place.</p>
+        </article>
+      </div>
+
+      <h2>Use it in Word</h2>
+      <ol>
+        <li>Open the letter in Word for Windows, Word for Mac, or Word on the web.</li>
+        <li>On the Home tab, in the Kapadia Law group, choose <strong>Insert Letterhead</strong>.</li>
+        <li>The first page shows the letterhead. Choose <strong>Remove Letterhead</strong> to take it off.</li>
+      </ol>
+
+      <h2>Deploy it for the firm</h2>
+      <p class="note">Tejas can deploy this from the Microsoft 365 admin center. Word loads the pages below with no extra sign-in, so the add-in has to stay public. It contains only the letterhead.</p>
+      <ol>
+        <li>Sign in to the <a href="https://admin.microsoft.com">Microsoft 365 admin center</a> as a global admin.</li>
+        <li>Open <strong>Settings</strong>, then <strong>Integrated apps</strong>. If Settings is hidden, choose <strong>Show all</strong> first.</li>
+        <li>Choose <strong>Upload custom apps</strong>.</li>
+        <li>Set the app type to <strong>Office Add-in</strong>.</li>
+        <li>Choose <strong>Provide link to manifest file</strong> and paste <code id="manifest-url">manifest.xml on this site</code>. Or choose <strong>Upload manifest file</strong> and use the download on this page.</li>
+        <li>Choose <strong>Validate</strong>, then <strong>Next</strong>.</li>
+        <li>Assign it to the whole organization, or only to the people who send letters.</li>
+        <li>Review the permission. The add-in can read and write the open document so it can change the header. It does not send the document anywhere.</li>
+        <li>Finish the deployment, then restart Word. The Kapadia Law group appears on the Home tab. Microsoft says this can take up to 24 hours, and sometimes longer.</li>
+      </ol>
+      <p class="note">If Upload custom apps is not on the page, use <strong>Settings → Integrated apps → Add-ins → Deploy Add-in</strong>, choose to upload a custom add-in, and use the same manifest.</p>
+
+      <h2>Which letterhead</h2>
+      <p class="note">The add-in uses the first-page header from the firm’s Revocable Trust Analysis letter template, the file refreshed in December 2026. The older blank letterhead, last saved October 31, 2026, is not used.</p>
+      <table>
+        <thead>
+          <tr><th></th><th>Blank letterhead, October 31, 2026</th><th>Template used here, December 2026</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Mark</td><td>No logo</td><td>Navy scales</td></tr>
+          <tr><td>Name</td><td>One centered line, Times New Roman, black</td><td>“Law Offices of” in Calibri, firm name in Times New Roman bold, navy</td></tr>
+          <tr><td>Contact</td><td>Centered, “(tel)” and “(fax)”, emails as plain text</td><td>Right side, T and F labels, email links</td></tr>
+          <tr><td>Rule</td><td>Gray line above a page-number footer</td><td>Navy line above the attorney names. No footer</td></tr>
+          <tr><td>Later pages</td><td>Same header on every page</td><td>The template has a small running header. This add-in does not copy it, so later pages stay clear</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Limits</h2>
+      <ul>
+        <li>Word for Windows and Word for Mac turn on Different First Page. The letterhead goes in the first-page header only.</li>
+        <li>Word on the web still cannot turn that setting on from an add-in. The letterhead is stored in the first-page header. If the setting is already on, it shows. If it is off, turn on Different First Page in the header tools. The letter text is not rewritten to flip the switch.</li>
+        <li>Insert Letterhead replaces the first-page header. A header already on page 1 is replaced. The letter body is not changed, and the page margins are not changed.</li>
+        <li>The header distance from the top edge is set to match the template, 0.36 inch, when Word allows it.</li>
+        <li>Fonts are Calibri, Times New Roman, and Wingdings, which Microsoft 365 provides. The small separator on the attorney lines is the template’s Wingdings character, in the same place as the template.</li>
+      </ul>
+      <footer>Law Offices of Tejas S. Kapadia, PC · 29 Walter Hammond Place, Waldwick, NJ 07463</footer>
+    </main>
+    <script>
+      var node = document.getElementById("manifest-url");
+      if (node && location.origin && location.origin !== "null") {
+        node.textContent = location.origin + "/manifest.xml";
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kapadia Law letterhead</title>
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+    <script src="kapadia.js?v=1.0.0"></script>
+  </head>
+  <body>
+    <p>This page runs inside Word. On the Home tab, choose Insert Letterhead.</p>
+    <script>
+      function notify(key) {
+        try {
+          var url = new URL("message.html", window.location.href);
+          url.searchParams.set("m", key);
+          Office.context.ui.displayDialogAsync(url.href, { height: 32, width: 36, displayInIframe: false }, function () {});
+        } catch (error) {
+          console.warn(error);
+        }
+      }
+
+      function insertLetterhead(event) {
+        KapadiaLetterhead.runInsert()
+          .then(function (result) {
+            if (result.placement === "needs-title-page") {
+              notify(result.differentFirstPage === "unknown" ? "confirm" : "enable");
+            }
+          })
+          .catch(function (error) {
+            console.error(error);
+            notify("error");
+          })
+          .finally(function () {
+            event.completed();
+          });
+      }
+
+      function removeLetterhead(event) {
+        KapadiaLetterhead.runRemove()
+          .then(function (result) {
+            if (!result.removed) notify("none");
+          })
+          .catch(function (error) {
+            console.error(error);
+            notify("error");
+          })
+          .finally(function () {
+            event.completed();
+          });
+      }
+
+      function register() {
+        Office.actions.associate("insertLetterhead", insertLetterhead);
+        Office.actions.associate("removeLetterhead", removeLetterhead);
+      }
+
+      if (typeof Office !== "undefined") {
+        if (Office.actions && Office.actions.associate) register();
+        Office.onReady(register);
+      }
+    </script>
+  </body>
+</html>
