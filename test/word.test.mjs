@@ -195,13 +195,15 @@ function createHost(options = {}) {
   return { Word, Office, state };
 }
 
-test("the Word session does not rewrite or upload the letter", () => {
+test("the letter is not uploaded, and only a safe web header install replaces the document", () => {
   const src = readFileSync(resolve(root, "src/addin/word.js"), "utf8");
   assert.equal(src.includes("getOoxml"), false);
   assert.equal(src.includes("body.insertOoxml(payload.ooxml, Word.InsertLocation.replace)"), false);
   assert.equal(src.includes("body.insertFileFromBase64(payload.base64, Word.InsertLocation.replace)"), false);
   assert.equal(src.includes("body.insertOoxml(payload.ooxml, Word.InsertLocation.start)"), true);
-  assert.equal(src.includes("Word.InsertLocation.replace"), true);
+  assert.equal(src.includes("document.insertFileFromBase64"), true);
+  assert.equal(src.includes("importStyles: true"), true);
+  assert.equal(src.includes("importParagraphSpacing: true"), true);
   assert.equal(src.includes("fetch("), false);
   assert.equal(src.includes("XMLHttpRequest"), false);
 });

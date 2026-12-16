@@ -1,6 +1,8 @@
 import { firstSectionHasTitlePg } from "./zip-read.js";
 import { isEmptyHeader, isLetterhead } from "./detect.js";
 import { layoutBodyForWeb } from "../letterhead/web-layout.mjs";
+import { addFirstPageLetterhead, replaceBlockedReason } from "../letterhead/first-page-header.mjs";
+import { readAllEntries } from "./zip-read.js";
 
 /** 518 twips, the template's distance from the page edge to the header. */
 export const HEADER_DISTANCE_POINTS = 25.9;
@@ -9,6 +11,74 @@ export const HEADER_DISTANCE_POINTS = 25.9;
 export const LETTERHEAD_TAG = "KapadiaLaw.Letterhead";
 
 const MAX_PEEK_BYTES = 20 * 1024 * 1024;
+
+/** Document.insertFileFromBase64 accepts at most 4 MB. */
+const MAX_REPLACE_BYTES = 4 * 1024 * 1024 - 64 * 1024;
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  const step = 32768;
+  for (let i = 0; i < bytes.length; i += step) bin += String.fromCharCode(...bytes.subarray(i, i + step));
+  return btoa(bin);
+}
+
+function base64ToBytes(value) {
+  const bin = atob(value);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i) & 255;
+  return out;
+}
+
+function fileInsertOptions(req) {
+  // Without these, Word leaves styles and paragraph spacing behind (office-js #3357).
+  const options = {
+    importTheme: true,
+    importStyles: true,
+    importParagraphSpacing: true,
+    importPageColor: true,
+    importChangeTrackingMode: true,
+  };
+  if (req.isSetSupported("WordApi", "1.6")) {
+    options.importCustomProperties = true;
+    options.importCustomXmlParts = true;
+  }
+  if (req.isSetSupported("WordApi", "1.7")) options.importDifferentOddEvenPages = true;
+  return options;
+}
+
+async function saveBeforeRead(Word) {
+  try {
+    await Word.run(async (context) => {
+      if (typeof context.document.save !== "function") return;
+      context.document.save();
+      await context.sync();
+    });
+  } catch (error) {
+    console.warn("Could not save before reading the letter.", error);
+  }
+}
+
+async function trackChangesOn(Word) {
+  try {
+    return await Word.run(async (context) => {
+      const doc = context.document;
+      if (typeof doc.load !== "function") return false;
+      doc.load("changeTrackingMode");
+      await context.sync();
+      return doc.changeTrackingMode === "TrackAll" || doc.changeTrackingMode === "TrackMineOnly";
+    });
+  } catch (error) {
+    console.warn("Could not read track changes, so the document will not be replaced.", error);
+    return true;
+  }
+}
+
+async function logoFromPayload(payload) {
+  const entries = await readAllEntries(base64ToBytes(payload.base64));
+  const logo = entries.find((e) => e.name === "word/media/kapadia_lh_logo1.png");
+  if (!logo) throw new Error("Letterhead logo is missing from the payload.");
+  return logo.data;
+}
 
 function headerType(Word, kind) {
   const types = Word.HeaderFooterType;
@@ -115,8 +185,9 @@ async function placeBodyLetterhead(Word, payload, method) {
 /**
  * Word session used by the ribbon commands.
  * Page setup and headers are used where Word supports them. On Word for the
- * web the letterhead is inserted at the start of the letter. The existing
- * letter paragraphs are not replaced, and the document is not uploaded.
+ * web the letterhead is inserted at the start of the letter, unless the
+ * letter can be given a real first-page header without dropping comments,
+ * notes, revisions, or content controls. The document is not uploaded.
  */
 export function createSession({ Word, Office }) {
   return {
@@ -152,6 +223,60 @@ export function createSession({ Word, Office }) {
       } catch (error) {
         console.warn("Could not check Different First Page.", error);
         return null;
+      }
+    },
+
+    /**
+     * Word for the web: put the letterhead in a real first-page header.
+     * Reads the open document, adds titlePg and a first-page header at 518 twips
+     * (including when Different First Page is already on at some other
+     * distance), and puts that copy back with Document.insertFileFromBase64
+     * Replace. Styles and paragraph spacing are imported; Microsoft drops
+     * them otherwise. Document settings are not preserved by that API, and
+     * there is no option for comments, notes, or revisions, so those letters
+     * are left untouched. Returns false when Replace cannot be done safely.
+     */
+    async installFirstPageLetterhead(payload) {
+      try {
+        const req = Office.context && Office.context.requirements;
+        if (!req || !req.isSetSupported("WordApi", "1.5")) return false;
+        if (!payload.header || !Office.context.document.getFileAsync || !Office.FileType) return false;
+        if (await trackChangesOn(Word)) {
+          console.warn("Track changes is on, so the letterhead stays in the body.");
+          return false;
+        }
+        await saveBeforeRead(Word);
+        const current = await readCompressedDocument(Office);
+        if (!current || current.byteLength === 0 || current.byteLength > MAX_REPLACE_BYTES) return false;
+        const entries = await readAllEntries(current);
+        const blocked = replaceBlockedReason(entries);
+        if (blocked) {
+          console.warn("The letter has " + blocked + ", so it will not be replaced.");
+          return false;
+        }
+        if (!req.isSetSupported("WordApi", "1.6") && entries.some((entry) => entry.name.startsWith("customXml/"))) {
+          console.warn("Custom XML cannot be imported in this Word, so the letter will not be replaced.");
+          return false;
+        }
+        const logo = await logoFromPayload(payload);
+        const options = fileInsertOptions(req);
+        for (const withoutLinks of [false, true]) {
+          const next = await addFirstPageLetterhead(current, payload.header, logo, { withoutLinks });
+          if (next.byteLength > MAX_REPLACE_BYTES) return false;
+          try {
+            await Word.run(async (context) => {
+              context.document.insertFileFromBase64(bytesToBase64(next), Word.InsertLocation.replace, options);
+              await context.sync();
+            });
+            return true;
+          } catch (error) {
+            console.warn(withoutLinks ? "Replace with the letterhead header failed." : "Replace failed; retrying without e-mail links.", error);
+          }
+        }
+        return false;
+      } catch (error) {
+        console.warn("Could not place the letterhead in the first-page header.", error);
+        return false;
       }
     },
 

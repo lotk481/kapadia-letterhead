@@ -5,11 +5,12 @@ import { isLetterhead } from "./detect.js";
  *
  * Word for Windows and Word for Mac can turn on Different First Page, and a
  * document that already has it keeps the real first-page header. Word on the
- * web has no page-setup API, and importing OOXML drops w:titlePg, so the
- * letterhead is inserted at the start of the letter instead of into the
- * repeating header. That insert is anchored to the page at the template's
- * header position, so it does not sit down at the top margin. Existing
- * letter paragraphs are left in place.
+ * web has no page-setup API, and importing OOXML drops w:titlePg. When the
+ * letter has no comments, notes, tracked changes, or content controls, the
+ * add-in adds the template's first-page header (titlePg, header distance 518
+ * twips, even if Different First Page was already on at another distance)
+ * and puts the copy back with Document.insertFileFromBase64 "Replace".
+ * Otherwise the letterhead is inserted at the start of the letter.
  *
  * @param {object} session
  * @param {{ ooxml: string, base64: string }} payload
@@ -20,6 +21,19 @@ export async function insertLetterhead(session, payload) {
   }
 
   const enabled = await session.tryEnableDifferentFirstPage();
+
+  if (!enabled && session.installFirstPageLetterhead) {
+    // Word on the web: a body block cannot sit in the header area, so put
+    // the letterhead in a real first-page header at the template distance.
+    const hadBody = await session.removeBodyLetterhead();
+    if (await session.installFirstPageLetterhead(payload)) {
+      const primary = await session.headerText("Primary");
+      if (isLetterhead(primary)) await session.clearHeader("Primary");
+      return { placement: "first-page", differentFirstPage: true, method: "document-replace" };
+    }
+    if (hadBody) console.warn("Re-inserting the body letterhead after the header could not be placed.");
+  }
+
   const known = enabled ? true : await session.peekDifferentFirstPage();
 
   if (known === true) {

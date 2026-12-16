@@ -94,7 +94,7 @@ async function deflateRaw(bytes) {
   return new Uint8Array(buf);
 }
 
-async function readAllEntries(data) {
+export async function readAllEntries(data) {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const eocd = findEocd(data);
   if (eocd < 0) throw new Error("ZIP end of directory not found.");
@@ -126,7 +126,7 @@ async function readAllEntries(data) {
   return entries;
 }
 
-async function writeZip(entries) {
+export async function writeZip(entries) {
   const locals = [];
   const centrals = [];
   let offset = 0;

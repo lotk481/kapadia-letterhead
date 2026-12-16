@@ -20,7 +20,11 @@ mkdirSync(generatedDir, { recursive: true });
 writeFileSync(
   resolve(generatedDir, "payload.js"),
   "export const payload = " +
-    JSON.stringify({ ooxml: payload.ooxml, base64: payload.base64 }) +
+    JSON.stringify({
+      ooxml: payload.ooxml,
+      base64: payload.base64,
+      header: { xml: source.headerXml, rels: source.headerRels },
+    }) +
     ";\n"
 );
 
