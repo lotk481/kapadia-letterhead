@@ -1,7 +1,8 @@
 import { firstSectionHasTitlePg } from "./zip-read.js";
 import { isEmptyHeader, isLetterhead } from "./detect.js";
 import { layoutBodyForWeb } from "../letterhead/web-layout.mjs";
-import { addFirstPageLetterhead, replaceBlockedReason } from "../letterhead/first-page-header.mjs";
+import { addFirstPageLetterhead, firstSectionLeftMargin, replaceBlockedReason } from "../letterhead/first-page-header.mjs";
+import { LETTERHEAD_STYLE_NAME, ooxmlForHeaderRange } from "../letterhead/header-range.mjs";
 import { readAllEntries } from "./zip-read.js";
 
 /** 518 twips, the template's distance from the page edge to the header. */
@@ -183,6 +184,35 @@ async function placeBodyLetterhead(Word, payload, method) {
 }
 
 /**
+ * Word merges the last inserted paragraph into the header's own paragraph and
+ * keeps that paragraph's style (Header). The header OOXML ends with an empty
+ * sentinel for that merge; make it one point tall again.
+ */
+async function tidyHeaderTail(Word, type) {
+  try {
+    await Word.run(async (context) => {
+      const last = context.document.sections.getFirst().getHeader(type).paragraphs.getLast();
+      last.load("text");
+      await context.sync();
+      if ((last.text || "").trim() !== "") return;
+      try {
+        last.style = LETTERHEAD_STYLE_NAME;
+        await context.sync();
+      } catch (error) {
+        console.warn("Letterhead style was not applied to the last header paragraph.", error);
+      }
+      last.spaceBefore = 0;
+      last.spaceAfter = 0;
+      last.lineSpacing = 1;
+      last.font.size = 1;
+      await context.sync();
+    });
+  } catch (error) {
+    console.warn("Could not tidy the last header paragraph.", error);
+  }
+}
+
+/**
  * Word session used by the ribbon commands.
  * Page setup and headers are used where Word supports them. On Word for the
  * web the letterhead is inserted at the start of the letter, unless the
@@ -212,6 +242,54 @@ export function createSession({ Word, Office }) {
         console.warn("Header distance was left as the document already had it.", error);
       }
       return true;
+    },
+
+    /**
+     * true when the first section's header distance reads back as the
+     * template's 0.36 in, false when it reads back as something else, null
+     * when Word cannot report it (Word on the web). The 12/16 web check saved
+     * header="720" after the add-in had written 25.9 pt.
+     */
+    async headerDistanceIsTemplate() {
+      try {
+        return await Word.run(async (context) => {
+          const setup = context.document.sections.getFirst().pageSetup;
+          setup.load("headerDistance");
+          await context.sync();
+          const value = Number(setup.headerDistance);
+          if (!Number.isFinite(value)) return null;
+          return Math.abs(value - HEADER_DISTANCE_POINTS) < 0.6;
+        });
+      } catch (error) {
+        console.warn("Could not read the header distance.", error);
+        return null;
+      }
+    },
+
+    /** Left margin of the first section in twips, or NaN. */
+    async firstSectionLeftMarginTwips() {
+      try {
+        const points = await Word.run(async (context) => {
+          const setup = context.document.sections.getFirst().pageSetup;
+          setup.load("leftMargin");
+          await context.sync();
+          return Number(setup.leftMargin);
+        });
+        if (Number.isFinite(points) && points > 0) return Math.round(points * 20);
+      } catch (error) {
+        // Word on the web: read it from the package instead.
+      }
+      try {
+        if (!Office.context.document.getFileAsync || !Office.FileType) return NaN;
+        const bytes = await readCompressedDocument(Office);
+        if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MAX_PEEK_BYTES) return NaN;
+        const entries = await readAllEntries(bytes);
+        const doc = entries.find((entry) => entry.name === "word/document.xml");
+        return doc ? firstSectionLeftMargin(new TextDecoder().decode(doc.data)) : NaN;
+      } catch (error) {
+        console.warn("Could not read the left margin.", error);
+        return NaN;
+      }
     },
 
     async peekDifferentFirstPage() {
@@ -280,14 +358,16 @@ export function createSession({ Word, Office }) {
       }
     },
 
-    async replaceHeader(kind, payload) {
+    async replaceHeader(kind, payload, options = {}) {
       const type = headerType(Word, kind);
       try {
+        const ooxml = ooxmlForHeaderRange(payload.ooxml, Number(options.leftTwips));
         await Word.run(async (context) => {
           const header = context.document.sections.getFirst().getHeader(type);
-          header.getRange().insertOoxml(payload.ooxml, Word.InsertLocation.replace);
+          header.getRange().insertOoxml(ooxml, Word.InsertLocation.replace);
           await context.sync();
         });
+        await tidyHeaderTail(Word, type);
         return;
       } catch (error) {
         console.warn("insertOoxml did not apply the letterhead; trying the docx package.", error);

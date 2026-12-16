@@ -52,7 +52,9 @@ test("web letter gets a real first-page header at the template distance", async 
   assert.match(sect, /w:header="518"/);
   assert.match(sect, /<w:cols w:space="720"\/><w:titlePg\/><w:docGrid/);
   assert.ok(p[HEADER_PART].includes("29 Walter Hammond Place"));
+  assert.equal(p[HEADER_PART].includes("tblpPr"), false);
   assert.ok(p[HEADER_PART].includes('<w:jc w:val="left"/><w:tblInd w:w="-173" w:type="dxa"/>'));
+  assert.ok(p[HEADER_PART].includes('w:line="20" w:lineRule="exact"'));
   assert.ok(p[HEADER_PART].includes('<w:ind w:left="-173" w:right="-173" w:firstLine="0"/>'));
   assert.ok(p[HEADER_PART].includes('<w:tab w:pos="9173" w:val="right"/>'));
   assert.equal(p[HEADER_PART].includes('w:pos="9346"'), false);

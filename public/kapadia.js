@@ -38,7 +38,9 @@ var KapadiaLetterhead = (() => {
       throw new Error("Letterhead payload is missing.");
     }
     const enabled = await session2.tryEnableDifferentFirstPage();
-    if (!enabled && session2.installFirstPageLetterhead) {
+    let distance = enabled ? true : null;
+    if (enabled && session2.headerDistanceIsTemplate) distance = await session2.headerDistanceIsTemplate();
+    if ((!enabled || distance !== true) && session2.installFirstPageLetterhead) {
       const hadBody = await session2.removeBodyLetterhead();
       if (await session2.installFirstPageLetterhead(payload2)) {
         const primary = await session2.headerText("Primary");
@@ -49,7 +51,8 @@ var KapadiaLetterhead = (() => {
     }
     const known = enabled ? true : await session2.peekDifferentFirstPage();
     if (known === true) {
-      await session2.replaceHeader("FirstPage", payload2);
+      const leftTwips = session2.firstSectionLeftMarginTwips ? await session2.firstSectionLeftMarginTwips() : NaN;
+      await session2.replaceHeader("FirstPage", payload2, { leftTwips });
       const primary = await session2.headerText("Primary");
       if (isLetterhead(primary)) await session2.clearHeader("Primary");
       await session2.removeBodyLetterhead();
@@ -411,6 +414,12 @@ var KapadiaLetterhead = (() => {
     );
     return head + tail;
   }
+  var PLAIN_SENTINEL_PARAGRAPH = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+  function headerPartForPage(headerXml, leftTwips) {
+    let xml = headerForLeftMargin(headerXml, leftTwips);
+    if (!xml.includes(PLAIN_SENTINEL_PARAGRAPH)) xml = xml.replace(/<\/w:hdr>\s*$/, PLAIN_SENTINEL_PARAGRAPH + "</w:hdr>");
+    return xml;
+  }
   function replaceBlockedReason(entries) {
     const text = (name) => {
       const entry = entries.find((item) => item.name === name);
@@ -449,7 +458,7 @@ var KapadiaLetterhead = (() => {
     const need = ["word/document.xml", "word/_rels/document.xml.rels", "[Content_Types].xml"];
     for (const n of need) if (!byName.has(n)) throw new Error("Document package is missing " + n);
     const originalDoc = dec(byName.get("word/document.xml").data);
-    let headerXml = headerForLeftMargin(header.xml, firstSectionLeftMargin(originalDoc));
+    let headerXml = headerPartForPage(header.xml, firstSectionLeftMargin(originalDoc));
     if (options.withoutLinks) headerXml = headerWithoutLinks(headerXml);
     const set = (name, data) => {
       const bytes = typeof data === "string" ? enc(data) : data;
@@ -467,6 +476,45 @@ var KapadiaLetterhead = (() => {
     set(HEADER_RELS_PART, headerRelsForPackage(header.rels));
     set(LOGO_PART, logo);
     return writeZip(entries);
+  }
+
+  // src/letterhead/header-range.mjs
+  var LETTERHEAD_STYLE_ID = "KapadiaLetterhead";
+  var LETTERHEAD_STYLE_NAME = "Kapadia Letterhead";
+  var LETTERHEAD_STYLE_XML = '<w:style w:type="paragraph" w:customStyle="1" w:styleId="' + LETTERHEAD_STYLE_ID + '"><w:name w:val="' + LETTERHEAD_STYLE_NAME + '"/><w:uiPriority w:val="99"/><w:semiHidden/><w:pPr><w:widowControl w:val="0"/><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:contextualSpacing w:val="0"/></w:pPr><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:color w:val="404040"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:style>';
+  var SENTINEL_PARAGRAPH = '<w:p><w:pPr><w:pStyle w:val="' + LETTERHEAD_STYLE_ID + '"/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+  function styleParagraphs(xml) {
+    return xml.replace(/<w:p>(?!<w:pPr>)/g, "<w:p><w:pPr></w:pPr>").replace(/<w:p>\s*<w:pPr>(?!<w:pStyle)/g, '<w:p><w:pPr><w:pStyle w:val="' + LETTERHEAD_STYLE_ID + '"/>').replace(/<w:pPr><\/w:pPr>/g, "");
+  }
+  function stylesForRange(stylesXml) {
+    let s = stylesXml;
+    s = s.replace(/<w:pPrDefault>[\s\S]*?<\/w:pPrDefault>/, '<w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault>');
+    s = s.replace(/<w:rPrDefault>[\s\S]*?<\/w:rPrDefault>/, '<w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault>');
+    if (!s.includes('w:styleId="' + LETTERHEAD_STYLE_ID + '"')) s = s.replace("</w:styles>", LETTERHEAD_STYLE_XML + "</w:styles>");
+    return s;
+  }
+  function mapPart(ooxml, name, fn) {
+    const open = ooxml.indexOf('pkg:name="' + name + '"');
+    if (open < 0) return ooxml;
+    const a = ooxml.indexOf("<pkg:xmlData>", open);
+    const b = ooxml.indexOf("</pkg:xmlData>", a);
+    if (a < 0 || b < 0) return ooxml;
+    const from = a + "<pkg:xmlData>".length;
+    return ooxml.slice(0, from) + fn(ooxml.slice(from, b)) + ooxml.slice(b);
+  }
+  function ooxmlForHeaderRange(ooxml, leftTwips) {
+    let out = mapPart(ooxml, "/word/document.xml", (doc) => {
+      const bodyAt = doc.indexOf("<w:body>");
+      const sectAt = doc.lastIndexOf("<w:sectPr");
+      if (bodyAt < 0) return doc;
+      const stop = sectAt > bodyAt ? sectAt : doc.lastIndexOf("</w:body>");
+      let inner = doc.slice(bodyAt + "<w:body>".length, stop);
+      if (inner.includes(SENTINEL_PARAGRAPH)) return doc;
+      inner = styleParagraphs(headerForLeftMargin(inner, leftTwips)) + SENTINEL_PARAGRAPH;
+      return doc.slice(0, bodyAt + "<w:body>".length) + inner + doc.slice(stop);
+    });
+    out = mapPart(out, "/word/styles.xml", stylesForRange);
+    return out;
   }
 
   // src/addin/word.js
@@ -621,6 +669,29 @@ var KapadiaLetterhead = (() => {
       await context.sync();
     });
   }
+  async function tidyHeaderTail(Word2, type) {
+    try {
+      await Word2.run(async (context) => {
+        const last = context.document.sections.getFirst().getHeader(type).paragraphs.getLast();
+        last.load("text");
+        await context.sync();
+        if ((last.text || "").trim() !== "") return;
+        try {
+          last.style = LETTERHEAD_STYLE_NAME;
+          await context.sync();
+        } catch (error) {
+          console.warn("Letterhead style was not applied to the last header paragraph.", error);
+        }
+        last.spaceBefore = 0;
+        last.spaceAfter = 0;
+        last.lineSpacing = 1;
+        last.font.size = 1;
+        await context.sync();
+      });
+    } catch (error) {
+      console.warn("Could not tidy the last header paragraph.", error);
+    }
+  }
   function createSession({ Word: Word2, Office: Office2 }) {
     return {
       async tryEnableDifferentFirstPage() {
@@ -644,6 +715,51 @@ var KapadiaLetterhead = (() => {
           console.warn("Header distance was left as the document already had it.", error);
         }
         return true;
+      },
+      /**
+       * true when the first section's header distance reads back as the
+       * template's 0.36 in, false when it reads back as something else, null
+       * when Word cannot report it (Word on the web). The 12/16 web check saved
+       * header="720" after the add-in had written 25.9 pt.
+       */
+      async headerDistanceIsTemplate() {
+        try {
+          return await Word2.run(async (context) => {
+            const setup = context.document.sections.getFirst().pageSetup;
+            setup.load("headerDistance");
+            await context.sync();
+            const value = Number(setup.headerDistance);
+            if (!Number.isFinite(value)) return null;
+            return Math.abs(value - HEADER_DISTANCE_POINTS) < 0.6;
+          });
+        } catch (error) {
+          console.warn("Could not read the header distance.", error);
+          return null;
+        }
+      },
+      /** Left margin of the first section in twips, or NaN. */
+      async firstSectionLeftMarginTwips() {
+        try {
+          const points = await Word2.run(async (context) => {
+            const setup = context.document.sections.getFirst().pageSetup;
+            setup.load("leftMargin");
+            await context.sync();
+            return Number(setup.leftMargin);
+          });
+          if (Number.isFinite(points) && points > 0) return Math.round(points * 20);
+        } catch (error) {
+        }
+        try {
+          if (!Office2.context.document.getFileAsync || !Office2.FileType) return NaN;
+          const bytes = await readCompressedDocument(Office2);
+          if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MAX_PEEK_BYTES) return NaN;
+          const entries = await readAllEntries(bytes);
+          const doc = entries.find((entry) => entry.name === "word/document.xml");
+          return doc ? firstSectionLeftMargin(new TextDecoder().decode(doc.data)) : NaN;
+        } catch (error) {
+          console.warn("Could not read the left margin.", error);
+          return NaN;
+        }
       },
       async peekDifferentFirstPage() {
         try {
@@ -709,14 +825,16 @@ var KapadiaLetterhead = (() => {
           return false;
         }
       },
-      async replaceHeader(kind, payload2) {
+      async replaceHeader(kind, payload2, options = {}) {
         const type = headerType(Word2, kind);
         try {
+          const ooxml = ooxmlForHeaderRange(payload2.ooxml, Number(options.leftTwips));
           await Word2.run(async (context) => {
             const header = context.document.sections.getFirst().getHeader(type);
-            header.getRange().insertOoxml(payload2.ooxml, Word2.InsertLocation.replace);
+            header.getRange().insertOoxml(ooxml, Word2.InsertLocation.replace);
             await context.sync();
           });
+          await tidyHeaderTail(Word2, type);
           return;
         } catch (error) {
           console.warn("insertOoxml did not apply the letterhead; trying the docx package.", error);

@@ -108,6 +108,16 @@ function createHost(options = {}) {
             getFirst() {
               return {
                 pageSetup: {
+                  load(prop) {
+                    state.calls.push(["setup-load", prop]);
+                    if (options.failSetupLoad) throw new Error("page setup cannot be read");
+                  },
+                  get headerDistance() {
+                    return state.distance;
+                  },
+                  get leftMargin() {
+                    return options.leftMarginPoints ?? 72;
+                  },
                   set differentFirstPageHeaderFooter(value) {
                     state.calls.push(["flag", value]);
                     if (options.failFlag) throw new Error("page setup unsupported");
@@ -115,10 +125,25 @@ function createHost(options = {}) {
                   set headerDistance(value) {
                     state.calls.push(["distance", value]);
                     if (options.failDistance) throw new Error("distance unsupported");
+                    state.distance = options.dropDistance ? 36 : value;
                   },
                 },
                 getHeader(type) {
                   return {
+                    paragraphs: {
+                      getLast() {
+                        const last = {
+                          text: "",
+                          font: {},
+                          load() {},
+                          set style(name) {
+                            state.calls.push(["tail-style", type, name]);
+                          },
+                        };
+                        state.tail = last;
+                        return last;
+                      },
+                    },
                     getRange() {
                       return {
                         get text() {
@@ -129,6 +154,7 @@ function createHost(options = {}) {
                         },
                         insertOoxml(ooxml, loc) {
                           state.calls.push(["ooxml", type, loc]);
+                          state.lastOoxml = String(ooxml);
                           if (options.failOoxml) throw new Error("ooxml failed");
                           if (!String(ooxml).includes("29 Walter Hammond Place")) {
                             throw new Error("ooxml is missing the letterhead");
@@ -323,4 +349,46 @@ test("remove clears the letterhead header and leaves other headers and the lette
   assert.equal(host.state.bodyReads, 0);
   assert.equal(host.state.controls.some((item) => !item.deleted), false);
   assert.deepEqual(host.state.paragraphs, ["Dear Client,", "Please review the enclosed trust."]);
+});
+
+test("header range insert carries its own style, the margin indent, and a sentinel last paragraph", async () => {
+  const host = createHost({ leftMarginPoints: 72 });
+  const session = createSession(host);
+  const result = await insertLetterhead(session, letterheadPayload);
+  assert.equal(result.placement, "first-page");
+  assert.equal(host.state.fileReads, 0);
+  const ooxml = host.state.lastOoxml;
+  assert.ok(ooxml.includes('w:styleId="KapadiaLetterhead"'));
+  assert.equal(ooxml.includes("tblpPr"), false);
+  assert.ok(ooxml.includes('<w:tblInd w:w="-173" w:type="dxa"/>'));
+  assert.ok(ooxml.includes('<w:tab w:pos="9173" w:val="right"/>'));
+  assert.equal(ooxml.includes('w:pos="9346"'), false);
+  assert.ok(/<w:p><w:pPr><w:pStyle w:val="KapadiaLetterhead"\/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"\/>[\s\S]*?<\/w:p><w:sectPr/.test(ooxml));
+  assert.ok(host.state.calls.some((call) => call[0] === "tail-style" && call[2] === "Kapadia Letterhead"));
+  assert.equal(host.state.tail.spaceAfter, 0);
+  assert.equal(host.state.tail.font.size, 1);
+});
+
+test("when Word keeps a different header distance, the safe document replace is tried first", async () => {
+  const sample = buildSampleLetter(source);
+  const host = createHost({ dropDistance: true, fileBytes: sample });
+  const session = createSession(host);
+  let tried = 0;
+  session.installFirstPageLetterhead = async () => {
+    tried += 1;
+    return true;
+  };
+  const result = await insertLetterhead(session, letterheadPayload);
+  assert.equal(tried, 1);
+  assert.equal(result.method, "document-replace");
+  assert.equal(host.state.calls.some((call) => call[0] === "ooxml"), false);
+});
+
+test("when the header distance cannot be read and replace is refused, the header range is still used", async () => {
+  const host = createHost({ failSetupLoad: true });
+  const session = createSession(host);
+  session.installFirstPageLetterhead = async () => false;
+  const result = await insertLetterhead(session, letterheadPayload);
+  assert.equal(result.placement, "first-page");
+  assert.ok(host.state.calls.some((call) => call[0] === "ooxml" && call[1] === "FirstPage"));
 });

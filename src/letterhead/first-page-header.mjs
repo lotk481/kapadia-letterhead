@@ -97,10 +97,12 @@ export function headerRelsForPackage(headerRels) {
 
 /**
  * The template table is 9706 twips wide and centered between 0.88 in margins.
- * In a letter with other margins, pin the table and the attorney lines under
- * it to the template's left edge instead of the document's left margin.
- * The right tab moves by the same amount, so the license line stays put on
- * the page. Paragraph indents on both sides keep the rule as wide as the table.
+ * In a letter with other margins, indent the table and the attorney lines to
+ * the template's left edge. On a 1 inch margin the content width is 9360
+ * twips and the template's right tab at 9346 is flush with that edge, so Word
+ * wraps "Bar" onto its own line. The same indent widens the paragraph back to
+ * the template's 9706 twips and moves the tab with it, which restores the
+ * 0.25 inch gap before the right edge.
  */
 export function headerForLeftMargin(headerXml, leftTwips) {
   if (!Number.isFinite(leftTwips)) return headerXml;
@@ -118,6 +120,24 @@ export function headerForLeftMargin(headerXml, leftTwips) {
       '<w:ind w:left="' + ind + '" w:right="' + ind + '" w:firstLine="0"/>'
     );
   return head + tail;
+}
+
+/** Empty last header paragraph with explicit tiny height (no style needed). */
+export const PLAIN_SENTINEL_PARAGRAPH =
+  '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>' +
+  '<w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+
+/**
+ * First-page header part for the document-replace path. The section's header
+ * distance is set to 518 twips separately. The table stays in the header flow
+ * (Word on the web did not honor a page-anchored table) and is indented to the
+ * template's 0.88 in left edge. An empty one-point paragraph is last so an
+ * importer that merges the final paragraph does not merge the Michelle line.
+ */
+export function headerPartForPage(headerXml, leftTwips) {
+  let xml = headerForLeftMargin(headerXml, leftTwips);
+  if (!xml.includes(PLAIN_SENTINEL_PARAGRAPH)) xml = xml.replace(/<\/w:hdr>\s*$/, PLAIN_SENTINEL_PARAGRAPH + "</w:hdr>");
+  return xml;
 }
 
 /**
@@ -174,7 +194,7 @@ export async function addFirstPageLetterhead(docBytes, header, logo, options = {
   const need = ["word/document.xml", "word/_rels/document.xml.rels", "[Content_Types].xml"];
   for (const n of need) if (!byName.has(n)) throw new Error("Document package is missing " + n);
   const originalDoc = dec(byName.get("word/document.xml").data);
-  let headerXml = headerForLeftMargin(header.xml, firstSectionLeftMargin(originalDoc));
+  let headerXml = headerPartForPage(header.xml, firstSectionLeftMargin(originalDoc));
   if (options.withoutLinks) headerXml = headerWithoutLinks(headerXml);
   const set = (name, data) => {
     const bytes = typeof data === "string" ? enc(data) : data;

@@ -81,7 +81,7 @@ To update the letterhead later, replace `src/letterhead/source/header2.xml` and 
 - If the ordinary header (the one used on later pages) already contains this same letterhead, that copy is removed once Different First Page is on. A running header that does not include the street address is left alone.
 - When Different First Page cannot be turned on, Word on the web reads the open document and, for a letter with no comments, footnotes, endnotes, tracked changes, or content controls, adds the template’s first-page header (`w:titlePg`, header distance 518 twips) and puts that copy back with `Document.insertFileFromBase64(..., "Replace")`. Styles and paragraph spacing are imported with the file. The same step sets the header distance to 0.36 inch when Different First Page is already on at some other distance. Microsoft’s API does not preserve document settings, and it has no option for comments, notes, or revisions. Letters that have those, or content controls, or Track Changes turned on, are not replaced. They get the letterhead at the **start** of the letter instead (`InsertLocation.start`, content control `KapadiaLaw.Letterhead`). A second click replaces that block. Page 2 does not repeat it.
 
-Word on the web still has no page-setup API. `differentFirstPageHeaderFooter` is `WordApiDesktop` 1.3. The manifest is still version 1.1.1.0. The pages load `kapadia.js?v=1.1.3`.
+Word on the web still has no page-setup API. `differentFirstPageHeaderFooter` is `WordApiDesktop` 1.3. The manifest is still version 1.1.1.0. The pages load `kapadia.js?v=1.1.4`.
 
 ## Limits
 
@@ -106,3 +106,8 @@ npx office-addin-manifest validate public/manifest.xml
 The manifest validates with `office-addin-manifest`. It targets Word on Windows, Mac, and the web.
 
 Source of the letterhead: `src/letterhead/source/`. The built pages are in `public/`. `public/commands.html` is the function file behind the ribbon buttons. `public/taskpane.html` is the small pane with the same two actions.
+
+### Word on the web header check (12/16/2026, 1.1.3 → 1.1.4)
+
+The 1.1.3 web check saved w:header="720", a centered table, the original 9346 tab flush with the 1 inch margin (so "Bar" wrapped), spacing that fell back to Normal, and the Michelle line merged into the Header style (center tab at 4680). Word on the web accepted differentFirstPageHeaderFooter, so document replace never ran. 1.1.4 reads the header distance back and uses document replace to write w:header="518" unless it reads back as 0.36 in. The logo table stays in the header flow and is indented to 0.88 inch; a page anchor is not used. Header spacing is carried in a "Kapadia Letterhead" style, and the header ends with a one-point sentinel so the Michelle line keeps its right tab. Letters with comments, notes, tracked changes, or content controls are still never replaced.
+

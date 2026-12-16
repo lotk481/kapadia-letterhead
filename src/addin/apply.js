@@ -21,8 +21,14 @@ export async function insertLetterhead(session, payload) {
   }
 
   const enabled = await session.tryEnableDifferentFirstPage();
+  // Word on the web can turn on Different First Page but did not keep the
+  // 0.36 in header distance (12/16 check saved header="720"). When the
+  // distance cannot be confirmed, prefer the document-replace path, which
+  // writes w:header="518" into the section, and fall back to the header range.
+  let distance = enabled ? true : null;
+  if (enabled && session.headerDistanceIsTemplate) distance = await session.headerDistanceIsTemplate();
 
-  if (!enabled && session.installFirstPageLetterhead) {
+  if ((!enabled || distance !== true) && session.installFirstPageLetterhead) {
     // Word on the web: a body block cannot sit in the header area, so put
     // the letterhead in a real first-page header at the template distance.
     const hadBody = await session.removeBodyLetterhead();
@@ -37,7 +43,8 @@ export async function insertLetterhead(session, payload) {
   const known = enabled ? true : await session.peekDifferentFirstPage();
 
   if (known === true) {
-    await session.replaceHeader("FirstPage", payload);
+    const leftTwips = session.firstSectionLeftMarginTwips ? await session.firstSectionLeftMarginTwips() : NaN;
+    await session.replaceHeader("FirstPage", payload, { leftTwips });
     const primary = await session.headerText("Primary");
     if (isLetterhead(primary)) await session.clearHeader("Primary");
     await session.removeBodyLetterhead();
