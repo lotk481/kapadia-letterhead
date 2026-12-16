@@ -7,7 +7,9 @@ import { isLetterhead } from "./detect.js";
  * document that already has it keeps the real first-page header. Word on the
  * web has no page-setup API, and importing OOXML drops w:titlePg, so the
  * letterhead is inserted at the start of the letter instead of into the
- * repeating header. Existing letter paragraphs are left in place.
+ * repeating header. That insert is anchored to the page at the template's
+ * header position, so it does not sit down at the top margin. Existing
+ * letter paragraphs are left in place.
  *
  * @param {object} session
  * @param {{ ooxml: string, base64: string }} payload

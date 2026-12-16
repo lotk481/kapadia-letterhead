@@ -1,5 +1,6 @@
 import { firstSectionHasTitlePg } from "./zip-read.js";
 import { isEmptyHeader, isLetterhead } from "./detect.js";
+import { layoutBodyForWeb } from "../letterhead/web-layout.mjs";
 
 /** 518 twips, the template's distance from the page edge to the header. */
 export const HEADER_DISTANCE_POINTS = 25.9;
@@ -93,6 +94,7 @@ function tagControl(control, Word) {
  * the paragraphs already in the document.
  */
 async function placeBodyLetterhead(Word, payload, method) {
+  payload = await layoutBodyForWeb(payload);
   await Word.run(async (context) => {
     const existing = context.document.contentControls.getByTag(LETTERHEAD_TAG);
     existing.load("items");

@@ -135,6 +135,189 @@ var KapadiaLetterhead = (() => {
     if (!match) return null;
     return match[0].includes("<w:titlePg");
   }
+  function concat(parts) {
+    let length = 0;
+    for (const part of parts) length += part.length;
+    const out = new Uint8Array(length);
+    let offset = 0;
+    for (const part of parts) {
+      out.set(part, offset);
+      offset += part.length;
+    }
+    return out;
+  }
+  function crc32(bytes) {
+    let c = 4294967295;
+    for (let i = 0; i < bytes.length; i++) {
+      c ^= bytes[i];
+      for (let k = 0; k < 8; k++) c = c >>> 1 ^ 3988292384 & -(c & 1);
+    }
+    return ~c >>> 0;
+  }
+  async function deflateRaw(bytes) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    const buf = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+  async function readAllEntries(data) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const eocd = findEocd(data);
+    if (eocd < 0) throw new Error("ZIP end of directory not found.");
+    const count = view.getUint16(eocd + 10, true);
+    let p = view.getUint32(eocd + 16, true);
+    const entries = [];
+    for (let n = 0; n < count; n++) {
+      if (p + 46 > data.length || view.getUint32(p, true) !== CENTRAL) {
+        throw new Error("Bad ZIP central directory.");
+      }
+      const method = view.getUint16(p + 10, true);
+      const compSize = view.getUint32(p + 20, true);
+      const nameLen = view.getUint16(p + 28, true);
+      const extraLen = view.getUint16(p + 30, true);
+      const commentLen = view.getUint16(p + 32, true);
+      const localOff = view.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(data.subarray(p + 46, p + 46 + nameLen));
+      const localNameLen = view.getUint16(localOff + 26, true);
+      const localExtraLen = view.getUint16(localOff + 28, true);
+      const start = localOff + 30 + localNameLen + localExtraLen;
+      const comp = data.subarray(start, start + compSize);
+      let bytes;
+      if (method === 0) bytes = comp;
+      else if (method === 8) bytes = await inflateRaw(comp);
+      else throw new Error("Unsupported ZIP method " + method);
+      entries.push({ name, data: bytes });
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    return entries;
+  }
+  async function writeZip(entries) {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const entry of entries) {
+      const name = new TextEncoder().encode(entry.name);
+      const data = entry.data instanceof Uint8Array ? entry.data : new Uint8Array(entry.data);
+      const compressed = await deflateRaw(data);
+      const useDeflate = compressed.length < data.length;
+      const method = useDeflate ? 8 : 0;
+      const payload2 = useDeflate ? compressed : data;
+      const crc = crc32(data);
+      const local = new Uint8Array(30);
+      const localView = new DataView(local.buffer);
+      localView.setUint32(0, 67324752, true);
+      localView.setUint16(4, 20, true);
+      localView.setUint16(8, method, true);
+      localView.setUint16(12, 23951, true);
+      localView.setUint32(14, crc, true);
+      localView.setUint32(18, payload2.length, true);
+      localView.setUint32(22, data.length, true);
+      localView.setUint16(26, name.length, true);
+      const localRecord = concat([local, name, payload2]);
+      const central = new Uint8Array(46);
+      const centralView = new DataView(central.buffer);
+      centralView.setUint32(0, CENTRAL, true);
+      centralView.setUint16(4, 20, true);
+      centralView.setUint16(6, 20, true);
+      centralView.setUint16(10, method, true);
+      centralView.setUint16(14, 23951, true);
+      centralView.setUint32(16, crc, true);
+      centralView.setUint32(20, payload2.length, true);
+      centralView.setUint32(24, data.length, true);
+      centralView.setUint16(28, name.length, true);
+      centralView.setUint32(42, offset, true);
+      locals.push(localRecord);
+      centrals.push(concat([central, name]));
+      offset += localRecord.length;
+    }
+    const centralDir = concat(centrals);
+    const eocd = new Uint8Array(22);
+    const eocdView = new DataView(eocd.buffer);
+    eocdView.setUint32(0, EOCD, true);
+    eocdView.setUint16(8, entries.length, true);
+    eocdView.setUint16(10, entries.length, true);
+    eocdView.setUint32(12, centralDir.length, true);
+    eocdView.setUint32(16, offset, true);
+    return concat([...locals, centralDir, eocd]);
+  }
+  async function readZipDocumentXml(input) {
+    const bytes = await readZipEntry(asBytes(input), "word/document.xml");
+    if (!bytes) throw new Error("ZIP entry not found: word/document.xml");
+    return new TextDecoder().decode(bytes);
+  }
+  async function replaceZipEntry(input, wanted, replacement) {
+    const data = asBytes(input);
+    const entries = await readAllEntries(data);
+    let found = false;
+    const next = entries.map((entry) => {
+      if (entry.name !== wanted) return entry;
+      found = true;
+      const bytes = typeof replacement === "string" ? new TextEncoder().encode(replacement) : replacement;
+      return { name: entry.name, data: bytes };
+    });
+    if (!found) throw new Error("ZIP entry not found: " + wanted);
+    return writeZip(next);
+  }
+
+  // src/letterhead/web-layout.mjs
+  var WEB_PAGE_LEFT_TWIPS = 1267;
+  var WEB_HEADER_TOP_TWIPS = 518;
+  function documentOpenTag(documentXml) {
+    const open = documentXml.match(/<w:document\b[^>]*>/);
+    return open ? open[0] : '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">';
+  }
+  function documentXmlForWeb(documentXml) {
+    if (documentXml.includes("w:tblpPr")) return documentXml;
+    const body = documentXml.match(/<w:body>([\s\S]*?)<w:sectPr/);
+    const sect = documentXml.match(/<w:sectPr[\s\S]*<\/w:sectPr>/);
+    if (!body || !sect) return documentXml;
+    const inner = body[1];
+    const tableEnd = inner.indexOf("</w:tbl>");
+    if (tableEnd < 0 || !inner.includes("<w:tblPr>")) return documentXml;
+    const table = inner.slice(0, tableEnd + "</w:tbl>".length);
+    const rest = inner.slice(tableEnd + "</w:tbl>".length).trim();
+    const row = '<w:tr><w:tc><w:tcPr><w:tcW w:w="9706" w:type="dxa"/><w:gridSpan w:val="3"/></w:tcPr>' + rest + "</w:tc></w:tr>";
+    const floated = table.slice(0, -"</w:tbl>".length).replace(
+      "<w:tblPr>",
+      `<w:tblPr><w:tblpPr w:horzAnchor="page" w:vertAnchor="page" w:tblpX="${WEB_PAGE_LEFT_TWIPS}" w:tblpY="${WEB_HEADER_TOP_TWIPS}" w:leftFromText="0" w:rightFromText="0" w:topFromText="0" w:bottomFromText="0"/>`
+    ) + row + "</w:tbl>";
+    const declaration = documentXml.startsWith("<?xml") ? documentXml.slice(0, documentXml.indexOf("?>") + 2) + "\n" : "";
+    return `${declaration}${documentOpenTag(documentXml)}<w:body>${floated}${sect[0]}</w:body></w:document>`;
+  }
+  function ooxmlForWeb(ooxml) {
+    const part = ooxml.match(
+      /(<pkg:part pkg:name="\/word\/document.xml"[\s\S]*?<pkg:xmlData>)([\s\S]*?)(<\/pkg:xmlData>)/
+    );
+    if (!part) throw new Error("Letterhead package is missing document.xml.");
+    const xml = documentXmlForWeb(part[2]).replace(/^\s*<\?xml[^?]*\?>/, "");
+    return ooxml.slice(0, part.index) + part[1] + xml + part[3] + ooxml.slice(part.index + part[0].length);
+  }
+  function bytesToBase64(bytes) {
+    let bin = "";
+    const step = 32768;
+    for (let i = 0; i < bytes.length; i += step) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + step));
+    }
+    return btoa(bin);
+  }
+  function base64ToBytes(value) {
+    const bin = atob(value);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i) & 255;
+    return out;
+  }
+  async function base64ForWeb(base64) {
+    const bytes = base64ToBytes(base64);
+    const xml = documentXmlForWeb(await readZipDocumentXml(bytes));
+    const next = await replaceZipEntry(bytes, "word/document.xml", xml);
+    return bytesToBase64(next);
+  }
+  async function layoutBodyForWeb(payload2) {
+    const [ooxml, base64] = await Promise.all([
+      Promise.resolve(ooxmlForWeb(payload2.ooxml)),
+      base64ForWeb(payload2.base64)
+    ]);
+    return { ooxml, base64 };
+  }
 
   // src/addin/word.js
   var HEADER_DISTANCE_POINTS = 25.9;
@@ -215,6 +398,7 @@ var KapadiaLetterhead = (() => {
     control.appearance = appearance && appearance.hidden ? appearance.hidden : "Hidden";
   }
   async function placeBodyLetterhead(Word2, payload2, method) {
+    payload2 = await layoutBodyForWeb(payload2);
     await Word2.run(async (context) => {
       const existing = context.document.contentControls.getByTag(LETTERHEAD_TAG);
       existing.load("items");

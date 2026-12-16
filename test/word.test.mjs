@@ -98,7 +98,8 @@ function createHost(options = {}) {
               insertFileFromBase64(b64, loc) {
                 state.calls.push(["body-base64", loc]);
                 if (loc === "Replace") throw new Error("body replace is not allowed");
-                if (b64 !== letterheadPayload.base64) throw new Error("unexpected package");
+                if (typeof b64 !== "string" || b64.length < 1000) throw new Error("docx package missing");
+                if (b64 === letterheadPayload.base64) throw new Error("body package was not repositioned");
                 return insertedRange();
               },
             };
