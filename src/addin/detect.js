@@ -8,13 +8,14 @@ export function isLetterhead(text) {
 }
 
 /**
- * The pages-2+ header: the firm name, then "Page" and either a page number
- * or a PAGE field, and not the street address.
+ * The pages-2+ header: the firm name and the word "Page", and not the street
+ * address. Word on the web's range.text omits the PAGE field result, so the
+ * text ends at "Page " with no digit.
  */
 export function isContinuationHeader(text) {
   const value = String(text || "");
   if (value.includes(STREET) || !value.includes(CONTINUATION_NAME)) return false;
-  return /Page\s*(?:\d+|PAGE)\b/i.test(value);
+  return /\bPage\b/i.test(value);
 }
 
 export function isEmptyHeader(text) {

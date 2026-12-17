@@ -35,7 +35,7 @@ var KapadiaLetterhead = (() => {
   function isContinuationHeader(text) {
     const value = String(text || "");
     if (value.includes(STREET) || !value.includes(CONTINUATION_NAME)) return false;
-    return /Page\s*(?:\d+|PAGE)\b/i.test(value);
+    return /\bPage\b/i.test(value);
   }
   function isEmptyHeader(text) {
     return String(text || "").replace(/[\s\u0007\u000b\u00a0]+/g, "") === "";

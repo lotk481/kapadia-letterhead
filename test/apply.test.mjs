@@ -63,6 +63,7 @@ test("detects the page-1 letterhead and the continuation header separately", () 
   assert.equal(isLetterhead(""), false);
   assert.equal(isContinuationHeader("LAW OFFICES OF TEJAS S. KAPADIA PC Page 2"), true);
   assert.equal(isContinuationHeader("LAW OFFICES OF TEJAS S. KAPADIA PC\tPage PAGE"), true);
+  assert.equal(isContinuationHeader("LAW OFFICES OF TEJAS S. KAPADIA PC\tPage "), true);
   assert.equal(isContinuationHeader("LAW OFFICES OF TEJAS S. KAPADIA PC"), false);
   assert.equal(isContinuationHeader("29 Walter Hammond Place KAPADIA Page 2"), false);
   assert.equal(isContinuationHeader("CONFIDENTIAL DRAFT"), false);
@@ -164,6 +165,15 @@ test("remove clears the continuation header and leaves a custom primary header",
   assert.deepEqual(result, { removed: true });
   assert.equal(host.headers.FirstPage, "");
   assert.equal(host.headers.Primary, "");
+
+  const web = session({
+    first: "29 Walter Hammond Place KAPADIA",
+    primary: "LAW OFFICES OF TEJAS S. KAPADIA PC\tPage ",
+  });
+  const webRemoved = await removeLetterhead(web);
+  assert.deepEqual(webRemoved, { removed: true });
+  assert.equal(web.headers.FirstPage, "");
+  assert.equal(web.headers.Primary, "");
 
   const custom = session({ first: "", primary: "CONFIDENTIAL DRAFT" });
   const kept = await removeLetterhead(custom);
