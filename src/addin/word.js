@@ -12,6 +12,28 @@ export const HEADER_DISTANCE_POINTS = 25.9;
 /** Marks the letterhead block inserted at the top of the letter on Word for the web. */
 export const LETTERHEAD_TAG = "KapadiaLaw.Letterhead";
 
+/**
+ * Replaces a header outright. header.clear() on Word on the web deletes the
+ * runs and leaves the paragraph border, so the continuation rule stays visible.
+ */
+export const EMPTY_HEADER_OOXML =
+  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage">' +
+  '<pkg:part pkg:name="/_rels/.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml" pkg:padding="512"><pkg:xmlData>' +
+  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+  '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+  "</Relationships></pkg:xmlData></pkg:part>" +
+  '<pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"><pkg:xmlData>' +
+  '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+  '<w:p><w:pPr><w:pBdr><w:bottom w:val="none"/></w:pBdr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:p>' +
+  "</w:body></w:document></pkg:xmlData></pkg:part>" +
+  '<pkg:part pkg:name="/[Content_Types].xml" pkg:contentType="application/xml" pkg:padding="256"><pkg:xmlData>' +
+  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+  '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+  '<Default Extension="xml" ContentType="application/xml"/>' +
+  '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+  "</Types></pkg:xmlData></pkg:part></pkg:package>";
+
 const MAX_PEEK_BYTES = 20 * 1024 * 1024;
 
 /** Document.insertFileFromBase64 accepts at most 4 MB. */
@@ -440,6 +462,16 @@ export function createSession({ Word, Office }) {
 
     async clearHeader(kind) {
       const type = headerType(Word, kind);
+      try {
+        await Word.run(async (context) => {
+          const header = context.document.sections.getFirst().getHeader(type);
+          header.getRange().insertOoxml(EMPTY_HEADER_OOXML, Word.InsertLocation.replace);
+          await context.sync();
+        });
+        return;
+      } catch (error) {
+        console.warn("Could not replace the header with an empty paragraph.", error);
+      }
       await Word.run(async (context) => {
         context.document.sections.getFirst().getHeader(type).clear();
         await context.sync();

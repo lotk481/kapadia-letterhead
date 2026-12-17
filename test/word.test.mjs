@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { insertLetterhead, removeLetterhead } from "../src/addin/apply.js";
-import { createSession, HEADER_DISTANCE_POINTS, LETTERHEAD_TAG } from "../src/addin/word.js";
+import { createSession, EMPTY_HEADER_OOXML, HEADER_DISTANCE_POINTS, LETTERHEAD_TAG } from "../src/addin/word.js";
 import { firstSectionHasTitlePg } from "../src/addin/zip-read.js";
 import { buildContinuationPayload, buildInsertPayload, buildSampleLetter } from "../src/letterhead/package.mjs";
 
@@ -172,6 +172,10 @@ function createHost(options = {}) {
                           state.ooxmlByType[type] = String(ooxml);
                           if (options.failOoxml) throw new Error("ooxml failed");
                           const text = String(ooxml);
+                          if (text.includes('w:val="none"') && !text.includes("29 Walter Hammond Place") && !text.includes("LAW OFFICES OF TEJAS S. KAPADIA PC")) {
+                            state.headers[type] = "";
+                            return;
+                          }
                           const continuationHeader = text.includes("LAW OFFICES OF TEJAS S. KAPADIA PC") && text.includes("Page") && !text.includes("29 Walter Hammond Place");
                           if (!continuationHeader && !text.includes("29 Walter Hammond Place")) {
                             throw new Error("ooxml is missing the letterhead");
@@ -368,6 +372,27 @@ test("remove clears the letterhead header and leaves other headers and the lette
   assert.equal(host.state.bodyReads, 0);
   assert.equal(host.state.controls.some((item) => !item.deleted), false);
   assert.deepEqual(host.state.paragraphs, ["Dear Client,", "Please review the enclosed trust."]);
+  assert.equal(host.state.ooxmlByType.FirstPage, EMPTY_HEADER_OOXML);
+  assert.equal(host.state.ooxmlByType.Primary, EMPTY_HEADER_OOXML);
+  assert.ok(EMPTY_HEADER_OOXML.includes('<w:bottom w:val="none"/>'));
+  assert.equal(EMPTY_HEADER_OOXML.includes('w:color="1F2A44"'), false);
+  assert.equal(EMPTY_HEADER_OOXML.includes('w:sz="6"'), false);
+  assert.equal(host.state.calls.some((call) => call[0] === "clear"), false);
+});
+
+test("remove still clears both headers when Word rejects the empty paragraph", async () => {
+  const host = createHost({
+    first: "29 Walter Hammond Place KAPADIA",
+    primary: "LAW OFFICES OF TEJAS S. KAPADIA PC\tPage ",
+    failOoxml: true,
+  });
+  const session = createSession(host);
+  const result = await removeLetterhead(session);
+  assert.equal(result.removed, true);
+  assert.equal(host.state.headers.FirstPage, "");
+  assert.equal(host.state.headers.Primary, "");
+  assert.ok(host.state.calls.some((call) => call[0] === "clear" && call[1] === "FirstPage"));
+  assert.ok(host.state.calls.some((call) => call[0] === "clear" && call[1] === "Primary"));
 });
 
 test("header range insert carries its own style, the margin indent, and a sentinel last paragraph", async () => {
