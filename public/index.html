@@ -78,7 +78,18 @@
         width: min(8.5in, 100%);
         padding: 0.36in 0.88in 0.45in;
       }
-      .sheet-next { padding-top: 0.7in; min-height: 2.4in; }
+      .sheet-next { padding-top: 0.36in; min-height: 2.4in; }
+      .cont {
+        display: flex;
+        justify-content: space-between;
+        margin: 0 0 0.28in;
+        padding-bottom: 3px;
+        border-bottom: 0.75pt solid var(--navy);
+        color: var(--navy);
+        font: 700 8pt Calibri, "Segoe UI", sans-serif;
+        letter-spacing: 0.02em;
+      }
+      .cont span:last-child { font-weight: 400; color: #404040; letter-spacing: 0; }
       .kicker {
         margin: 0 0 8px;
         color: var(--ink);
@@ -169,7 +180,7 @@
     </header>
     <main>
       <h1>Insert Letterhead</h1>
-      <p class="intro">A Word ribbon button for the firm. It places the current letterhead in the first-page header and leaves the letter text alone. Later pages stay clear.</p>
+      <p class="intro">A Word ribbon button for the firm. It places the current letterhead in the first-page header and leaves the letter text alone. Pages 2 and later show the firm name and the page number, unless that header already has other text.</p>
       <div class="actions">
         <a class="button" href="manifest.xml" download="manifest.xml">Download manifest.xml</a>
         <span>Home tab, group <strong>Kapadia Law</strong></span>
@@ -205,9 +216,10 @@
           <div class="after"></div>
           <p class="body-sample">The letter itself is not edited.</p>
         </article>
-        <article class="sheet sheet-next" aria-label="Later page without letterhead">
+        <article class="sheet sheet-next" aria-label="Later page with the continuation header">
+          <p class="cont"><span>LAW OFFICES OF TEJAS S. KAPADIA PC</span><span>Page 2</span></p>
           <p class="kicker">Page 2 and after</p>
-          <p class="body-sample">No letterhead. An existing running header on later pages is left in place.</p>
+          <p class="body-sample">The full letterhead stays on page 1. A running header that is not the firm’s is left in place.</p>
         </article>
       </div>
 
@@ -244,14 +256,14 @@
           <tr><td>Name</td><td>One centered line, Times New Roman, black</td><td>“Law Offices of” in Calibri, firm name in Times New Roman bold, navy</td></tr>
           <tr><td>Contact</td><td>Centered, “(tel)” and “(fax)”, emails as plain text</td><td>Right side, T and F labels, email links</td></tr>
           <tr><td>Rule</td><td>Gray line above a page-number footer</td><td>Navy line above the attorney names. No footer</td></tr>
-          <tr><td>Later pages</td><td>Same header on every page</td><td>The template has a small running header. This add-in does not copy it, so later pages stay clear</td></tr>
+          <tr><td>Later pages</td><td>Same header on every page</td><td>Firm name on the left, “Page N” on the right, navy line. A header that already has other text is left alone</td></tr>
         </tbody>
       </table>
 
       <h2>Limits</h2>
       <ul>
         <li>Word for Windows and Word for Mac turn on Different First Page. The letterhead goes in the first-page header only.</li>
-        <li>On Word on the web, if the header is not 0.36 inch from the top, Insert Letterhead puts the document back with the template header distance for a letter that has no comments, notes, tracked changes, or content controls. Otherwise it pastes the letterhead into the first-page header. Page 2 stays clear.</li>
+        <li>On Word on the web, if the header is not 0.36 inch from the top, Insert Letterhead puts the document back with the template header distance for a letter that has no comments, notes, tracked changes, or content controls. Otherwise it pastes the letterhead into the first-page header. When Different First Page is on, pages 2 and later get the firm name and page number. When it stays off, that running header is not added.</li>
         <li>On Word for Windows and Word for Mac, Insert Letterhead replaces the first-page header. Page margins are not changed. Document settings are not copied by the web replace.</li>
         <li>The header distance from the top edge is 0.36 inch on desktop, and on the web when the first-page header can be installed.</li>
         <li>Fonts are Calibri, Times New Roman, and Wingdings, which Microsoft 365 provides. The small separator on the attorney lines is the template’s Wingdings character, in the same place as the template.</li>

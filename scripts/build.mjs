@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } 
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
-import { buildInsertPayload } from "../src/letterhead/package.mjs";
+import { buildContinuationPayload, buildInsertPayload } from "../src/letterhead/package.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const originFlag = process.argv.find((arg) => arg.startsWith("--origin="));
@@ -12,9 +12,11 @@ const source = {
   headerXml: readFileSync(resolve(root, "src/letterhead/source/header2.xml"), "utf8"),
   headerRels: readFileSync(resolve(root, "src/letterhead/source/header2.xml.rels"), "utf8"),
   logo: readFileSync(resolve(root, "src/letterhead/source/logo.png")),
+  continuationXml: readFileSync(resolve(root, "src/letterhead/source/header1.xml"), "utf8"),
 };
 
 const payload = buildInsertPayload(source);
+const continuation = buildContinuationPayload(source.continuationXml);
 const generatedDir = resolve(root, "src/generated");
 mkdirSync(generatedDir, { recursive: true });
 writeFileSync(
@@ -24,6 +26,7 @@ writeFileSync(
       ooxml: payload.ooxml,
       base64: payload.base64,
       header: { xml: source.headerXml, rels: source.headerRels },
+      continuation: { xml: continuation.xml, ooxml: continuation.ooxml, base64: continuation.base64 },
     }) +
     ";\n"
 );

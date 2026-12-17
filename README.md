@@ -2,7 +2,7 @@
 
 Word add-in for the Law Offices of Tejas S. Kapadia, PC. A **Kapadia Law** group on the Home tab has **Insert Letterhead** and **Remove Letterhead**.
 
-Insert Letterhead puts the firm’s current letterhead on page 1 only. On Word for Windows and Word for Mac it turns on Different First Page and writes the first-page header. On Word on the web, where that switch cannot be turned on, it inserts the same letterhead at the top of the letter. The letter text is left as it was. Clicking Insert again replaces the letterhead instead of adding a second copy. Remove Letterhead clears it from the header and from the top of the letter.
+Insert Letterhead puts the firm’s current letterhead on page 1. On Word for Windows and Word for Mac it turns on Different First Page and writes the first-page header. Pages 2 and later then get the template’s continuation header: the firm name, “Page N”, and a navy line. On Word on the web, when that switch cannot be turned on and the letter cannot be rewritten, it inserts the same letterhead at the top of the letter and does not add the continuation header, because it would show on page 1. The letter text is left as it was. Clicking Insert again replaces the letterhead instead of adding a second copy. Remove Letterhead clears the first-page letterhead, the continuation header, and a letterhead block at the top of the letter. A running header that is not the firm’s is left alone.
 
 The add-in is a set of static pages. Word loads them over HTTPS. There is no sign-in and no password. The pages hold the public letterhead only: the logo, the firm name, the Waldwick address, the phone and fax numbers, and the two public email addresses. A document is never uploaded.
 
@@ -19,7 +19,7 @@ Two files were compared.
 | Contact | Centered. “(tel)” and “(fax)”. Emails as plain text with a hyphen between them | Right column. Bold **T** and **F**. Emails are mailto links, colored `#404040`, with no underline |
 | Rule | Light gray line in the footer, above a page number | Navy 0.75 pt line above the attorney names. The first-page footer is empty |
 | Attorney lines | Times New Roman, with extra caret characters beside the asterisks | Calibri 9 pt. The carets are gone. The Wingdings separator is the same character as before (`F074`), before the tab on Tejas’s line and after the tab on Michelle’s line |
-| Later pages | The same header on every page | The template also has a small running header (firm name, page number, navy line). The add-in does not copy that running header, so later pages stay clear |
+| Later pages | The same header on every page | Continuation header from `word/header1.xml`: “LAW OFFICES OF TEJAS S. KAPADIA PC” on the left, “Page N” on the right, navy line. The right tab is the printable width minus 0.25 inch |
 | Page setup | 1 inch margins. Header and footer 0.5 inch from the edge. Different First Page is off | Different First Page is on. Header is 0.36 inch from the top edge (518 twips). Side margins are about 0.88 inch |
 
 The add-in uses the template’s first-page header, `word/header2.xml`, and the logo `word/media/kapadia_lh_logo1.png`. The letter body of that template was not copied.
@@ -38,7 +38,7 @@ The home page and the task pane, served locally:
 
 ![Task pane](docs/taskpane.png)
 
-The pictures were rendered with LibreOffice from the original template and from a two-page letter whose first-page header is the template’s header file, byte for byte, including the logo. Page 2 of that letter has no letterhead. On a document with 1 inch side margins, the address still reads in full; the letterhead is slightly wider than the text block and sits about a tenth of an inch into the side margin.
+The pictures were rendered with LibreOffice from the original template and from a two-page letter whose first-page header is the template’s header file, byte for byte, including the logo. Page 2 of that letter shows the continuation header, not the street address. On a document with 1 inch side margins, the address still reads in full; the letterhead is slightly wider than the text block and sits about a tenth of an inch into the side margin. The page number ends a quarter inch before the right margin.
 
 ## Where it is hosted
 
@@ -78,17 +78,18 @@ To update the letterhead later, replace `src/letterhead/source/header2.xml` and 
 - Turns on **Different First Page** for the first section, on Word for Windows and Word for Mac (`WordApiDesktop` 1.3, `section.pageSetup.differentFirstPageHeaderFooter`).
 - Sets the header distance to 0.36 inch when that same API accepts it, matching the template. Left, right, top, and bottom margins are left alone, so existing line breaks stay put.
 - When Different First Page is on, replaces the first-page header with the letterhead. The package is Flat OPC passed to `insertOoxml`. If that call fails, the same package is inserted with `insertFileFromBase64`. A letterhead block previously placed at the top of the letter is removed, so the letterhead is not shown twice.
-- If the ordinary header (the one used on later pages) already contains this same letterhead, that copy is removed once Different First Page is on. A running header that does not include the street address is left alone.
-- When Different First Page cannot be turned on, Word on the web reads the open document and, for a letter with no comments, footnotes, endnotes, tracked changes, or content controls, adds the template’s first-page header (`w:titlePg`, header distance 518 twips) and puts that copy back with `Document.insertFileFromBase64(..., "Replace")`. Styles and paragraph spacing are imported with the file. The same step sets the header distance to 0.36 inch when Different First Page is already on at some other distance. Microsoft’s API does not preserve document settings, and it has no option for comments, notes, or revisions. Letters that have those, or content controls, or Track Changes turned on, are not replaced. They get the letterhead at the **start** of the letter instead (`InsertLocation.start`, content control `KapadiaLaw.Letterhead`). A second click replaces that block. Page 2 does not repeat it.
+- When Different First Page is on, the primary header gets the continuation header if it is empty, already that header, or still the page-1 letterhead. The right tab is page width minus both side margins minus 360 twips (9000 at 1 inch margins, 9346 at the template’s 1267). A header with other text is not changed. The paragraph clears the Header style’s center tab at 4680 so “Page N” does not land in the middle.
+- When Different First Page cannot be turned on, Word on the web reads the open document and, for a letter with no comments, footnotes, endnotes, tracked changes, or content controls, adds the template’s first-page header (`w:titlePg`, header distance 518 twips) and the continuation header, then puts that copy back with `Document.insertFileFromBase64(..., "Replace")`. Styles and paragraph spacing are imported with the file. The same step sets the header distance to 0.36 inch when Different First Page is already on at some other distance. Microsoft’s API does not preserve document settings, and it has no option for comments, notes, or revisions. Letters that have those, or content controls, or Track Changes turned on, are not replaced. They get the letterhead at the **start** of the letter instead (`InsertLocation.start`, content control `KapadiaLaw.Letterhead`). A second click replaces that block. The continuation header is not added on that path, because Different First Page is off and it would show on page 1.
+- Remove Letterhead clears a primary header that is the continuation header. A custom primary header stays.
 
-Word on the web still has no page-setup API. `differentFirstPageHeaderFooter` is `WordApiDesktop` 1.3. The manifest is still version 1.1.1.0. The pages load `kapadia.js?v=1.1.4`.
+Word on the web still has no page-setup API. `differentFirstPageHeaderFooter` is `WordApiDesktop` 1.3. The manifest is still version 1.1.1.0. The pages load `kapadia.js?v=1.1.5`.
 
 ## Limits
 
 - **Word for Windows and Word for Mac.** These clients put the letterhead in the first-page header. Calibri, Times New Roman, and Wingdings ship with Microsoft 365. This environment has no desktop Word, so the ribbon was not clicked there. There is no Microsoft 365 sign-in on this machine, so the add-in was not sideloaded into Word on the web either.
-- **Word on the web.** A letter with no comments, notes, tracked changes, or content controls gets a real first-page header at 0.36 inch, through `Document.insertFileFromBase64` (WordApi 1.5). Document settings are not kept, because that API does not preserve them. Any other letter keeps the letterhead at the top of the body. Page 2 stays clear either way. This was not clicked in Word on the web; there is no tenant sign-in on this machine.
+- **Word on the web.** A letter with no comments, notes, tracked changes, or content controls gets a real first-page header at 0.36 inch, through `Document.insertFileFromBase64` (WordApi 1.5), and the continuation header on pages 2 and later. Document settings are not kept, because that API does not preserve them. Any other letter keeps the letterhead at the top of the body and does not get the continuation header. This was not clicked in Word on the web; there is no tenant sign-in on this machine.
 - **Word on iPad.** The manifest allows it because the add-in only requires WordApi 1.1. Page setup there follows the web behavior.
-- **First-page header.** When the header path runs, Insert replaces the whole first-page header. Later-page headers are left alone unless they contain this letterhead.
+- **Headers.** When the header path runs, Insert replaces the whole first-page header. The primary header is replaced only when it is empty or already a Kapadia header. Remove clears both. A custom primary header is left alone.
 - **Framing.** Word for Windows and Word for Mac load the command page as the top page. Word on the web frames it. Grok Build forbids that framing. GitHub Pages allows it because it sends no framing header.
 - **Wingdings.** The separator is the template’s Wingdings character `F074`, in the same place as the template. A PC without that font will substitute another symbol.
 
@@ -110,4 +111,8 @@ Source of the letterhead: `src/letterhead/source/`. The built pages are in `publ
 ### Word on the web header check (12/16/2026, 1.1.3 → 1.1.4)
 
 The 1.1.3 web check saved w:header="720", a centered table, the original 9346 tab flush with the 1 inch margin (so "Bar" wrapped), spacing that fell back to Normal, and the Michelle line merged into the Header style (center tab at 4680). Word on the web accepted differentFirstPageHeaderFooter, so document replace never ran. 1.1.4 reads the header distance back and uses document replace to write w:header="518" unless it reads back as 0.36 in. The logo table stays in the header flow and is indented to 0.88 inch; a page anchor is not used. Header spacing is carried in a "Kapadia Letterhead" style, and the header ends with a one-point sentinel so the Michelle line keeps its right tab. Letters with comments, notes, tracked changes, or content controls are still never replaced.
+
+### Continuation header (1.1.5)
+
+Pages 2 and later use `src/letterhead/source/header1.xml`: Calibri 8 pt, the firm name in `#1F2A44` with character spacing 20, “Page ” plus a PAGE field in `#404040`, and a single navy bottom border (`w:sz="6"`, `w:space="3"`, spacing after 440). The right tab is computed from the section (`pageWidth - left - right - 360`) and also clears the Header style’s center stop at 4680. The manifest stays 1.1.1.0. `commands.html` and `taskpane.html` load `kapadia.js?v=1.1.5`.
 

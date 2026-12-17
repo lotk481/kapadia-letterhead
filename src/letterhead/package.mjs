@@ -54,10 +54,6 @@ const SETTINGS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </w:settings>
 `;
 
-const EMPTY_HEADER = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:hdr xmlns:w="${W}"><w:p/></w:hdr>
-`;
-
 function u32(n) {
   return n >>> 0;
 }
@@ -287,10 +283,54 @@ ${xmlPart("/[Content_Types].xml", "application/xml", types, "256")}
 }
 
 /**
- * A real letter: exact template header on page 1, empty header after that,
- * and the supplied body paragraphs left as the document text.
+ * Flat OPC and docx whose body is the continuation header, for the primary
+ * header paste. No image and no relationships beyond styles.
+ */
+export function buildContinuationPayload(headerXml) {
+  const inner = extractHeaderInner(headerXml);
+  const documentXml = payloadDocumentXml(inner);
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${REL}">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>
+</Relationships>
+`;
+  const types = contentTypes([
+    ["/word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"],
+    ["/word/styles.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"],
+    ["/word/fontTable.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"],
+    ["/word/settings.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"],
+  ]);
+  const docx = zipFiles([
+    { name: "[Content_Types].xml", data: types },
+    { name: "_rels/.rels", data: packageRels() },
+    { name: "word/document.xml", data: documentXml },
+    { name: "word/_rels/document.xml.rels", data: rels },
+    { name: "word/styles.xml", data: STYLES },
+    { name: "word/fontTable.xml", data: FONT_TABLE },
+    { name: "word/settings.xml", data: SETTINGS },
+  ]);
+  const ooxml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage">
+${xmlPart("/_rels/.rels", "application/vnd.openxmlformats-package.relationships+xml", packageRels(), "512")}
+${xmlPart("/word/_rels/document.xml.rels", "application/vnd.openxmlformats-package.relationships+xml", rels, "256")}
+${xmlPart("/word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", documentXml)}
+${xmlPart("/word/styles.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml", STYLES)}
+${xmlPart("/word/fontTable.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml", FONT_TABLE)}
+${xmlPart("/word/settings.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml", SETTINGS)}
+${xmlPart("/[Content_Types].xml", "application/xml", types, "256")}
+</pkg:package>
+`;
+  return { xml: headerXml, ooxml, base64: docx.toString("base64"), docx };
+}
+
+/**
+ * A real letter: the template header on page 1, the continuation header on
+ * later pages, and the supplied body paragraphs left as the document text.
  */
 export function buildSampleLetter(source, options = {}) {
+  if (!source.continuationXml) throw new Error("Continuation header is missing.");
   const page1 = options.page1 || [
     "This line is the letter body. Insert Letterhead does not change it.",
   ];
@@ -338,7 +378,7 @@ export function buildSampleLetter(source, options = {}) {
     { name: "word/styles.xml", data: STYLES },
     { name: "word/fontTable.xml", data: FONT_TABLE },
     { name: "word/settings.xml", data: SETTINGS },
-    { name: "word/header1.xml", data: EMPTY_HEADER },
+    { name: "word/header1.xml", data: source.continuationXml },
     { name: "word/header2.xml", data: source.headerXml },
     { name: "word/_rels/header2.xml.rels", data: source.headerRels },
     { name: "word/media/kapadia_lh_logo1.png", data: source.logo },

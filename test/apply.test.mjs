@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { insertLetterhead, removeLetterhead } from "../src/addin/apply.js";
-import { isEmptyHeader, isLetterhead } from "../src/addin/detect.js";
+import { isContinuationHeader, isEmptyHeader, isLetterhead } from "../src/addin/detect.js";
 
-const payload = { ooxml: "<pkg>letterhead</pkg>", base64: "UEs=" };
+const continuation = { ooxml: "<pkg>continuation</pkg>", base64: "Q29udA==", xml: "<w:hdr/>" };
+const payload = { ooxml: "<pkg>letterhead</pkg>", base64: "UEs=", continuation };
 
 function session(options = {}) {
   const headers = {
@@ -23,8 +24,13 @@ function session(options = {}) {
       calls.push("peek");
       return Object.prototype.hasOwnProperty.call(options, "peek") ? options.peek : false;
     },
-    async replaceHeader(kind, given) {
+    async replaceHeader(kind, given, options) {
       calls.push("replace:" + kind);
+      if (options && options.continuation) {
+        assert.equal(given, payload.continuation);
+        headers[kind] = "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2";
+        return;
+      }
       assert.equal(given, payload);
       headers[kind] = "29 Walter Hammond Place KAPADIA";
     },
@@ -50,17 +56,22 @@ function session(options = {}) {
   };
 }
 
-test("detects this letterhead and ignores the page-2 running header", () => {
+test("detects the page-1 letterhead and the continuation header separately", () => {
   assert.equal(isLetterhead("29 Walter Hammond Place, Waldwick\nTEJAS S. KAPADIA PC"), true);
   assert.equal(isLetterhead("LAW OFFICES OF TEJAS S. KAPADIA PC Page 2"), false);
   assert.equal(isLetterhead("Dear client"), false);
   assert.equal(isLetterhead(""), false);
+  assert.equal(isContinuationHeader("LAW OFFICES OF TEJAS S. KAPADIA PC Page 2"), true);
+  assert.equal(isContinuationHeader("LAW OFFICES OF TEJAS S. KAPADIA PC\tPage PAGE"), true);
+  assert.equal(isContinuationHeader("LAW OFFICES OF TEJAS S. KAPADIA PC"), false);
+  assert.equal(isContinuationHeader("29 Walter Hammond Place KAPADIA Page 2"), false);
+  assert.equal(isContinuationHeader("CONFIDENTIAL DRAFT"), false);
   assert.equal(isEmptyHeader(""), true);
   assert.equal(isEmptyHeader("\r\n"), true);
   assert.equal(isEmptyHeader("Page 2"), false);
 });
 
-test("desktop insert uses the first-page header and clears a duplicate on the primary header", async () => {
+test("desktop insert writes the first-page header and the continuation header", async () => {
   const host = session({
     enable: true,
     primary: "29 Walter Hammond Place KAPADIA",
@@ -68,20 +79,24 @@ test("desktop insert uses the first-page header and clears a duplicate on the pr
   });
   const result = await insertLetterhead(host, payload);
   assert.deepEqual(result, { placement: "first-page", differentFirstPage: true });
-  assert.deepEqual(host.calls, ["enable", "replace:FirstPage", "text:Primary", "clear:Primary", "body-remove"]);
-  assert.equal(host.headers.Primary, "");
+  assert.deepEqual(host.calls, ["enable", "replace:FirstPage", "text:Primary", "replace:Primary", "body-remove"]);
+  assert.equal(host.headers.Primary, "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2");
   assert.equal(host.headers.FirstPage.includes("29 Walter Hammond Place"), true);
   assert.equal(host.bodyLetterhead, false);
 });
 
-test("a running header without the street address is left on later pages", async () => {
-  const host = session({
-    enable: true,
-    primary: "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2",
-  });
-  await insertLetterhead(host, payload);
-  assert.equal(host.calls.includes("clear:Primary"), false);
-  assert.equal(host.headers.Primary, "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2");
+test("a custom primary header is left alone and our continuation header is rewritten", async () => {
+  const custom = session({ enable: true, primary: "CONFIDENTIAL DRAFT" });
+  await insertLetterhead(custom, payload);
+  assert.equal(custom.calls.includes("replace:Primary"), false);
+  assert.equal(custom.calls.includes("clear:Primary"), false);
+  assert.equal(custom.headers.Primary, "CONFIDENTIAL DRAFT");
+
+  const ours = session({ enable: true, primary: "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2" });
+  await insertLetterhead(ours, payload);
+  assert.equal(ours.calls.includes("clear:Primary"), false);
+  assert.equal(ours.calls.filter((call) => call === "replace:Primary").length, 1);
+  assert.equal(ours.headers.Primary, "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2");
 });
 
 test("when Different First Page cannot be turned on, the letterhead is placed at the start of the letter", async () => {
@@ -129,7 +144,24 @@ test("a second insert replaces the first-page header instead of adding another c
   await insertLetterhead(host, payload);
   await insertLetterhead(host, payload);
   assert.equal(host.calls.filter((call) => call === "replace:FirstPage").length, 2);
+  assert.equal(host.calls.filter((call) => call === "replace:Primary").length, 2);
   assert.equal(host.headers.FirstPage, "29 Walter Hammond Place KAPADIA");
+});
+
+test("remove clears the continuation header and leaves a custom primary header", async () => {
+  const host = session({
+    first: "29 Walter Hammond Place KAPADIA",
+    primary: "LAW OFFICES OF TEJAS S. KAPADIA PC Page 3",
+  });
+  const result = await removeLetterhead(host);
+  assert.deepEqual(result, { removed: true });
+  assert.equal(host.headers.FirstPage, "");
+  assert.equal(host.headers.Primary, "");
+
+  const custom = session({ first: "", primary: "CONFIDENTIAL DRAFT" });
+  const kept = await removeLetterhead(custom);
+  assert.deepEqual(kept, { removed: false });
+  assert.equal(custom.headers.Primary, "CONFIDENTIAL DRAFT");
 });
 
 test("remove clears only headers that contain this letterhead", async () => {

@@ -30,6 +30,11 @@ test("built add-in files point at one origin and include the letterhead", () => 
   assert.equal(manifest.includes("removeLetterhead"), true);
   assert.equal(manifest.includes("Kapadia Law"), true);
   assert.equal(bundle.includes("29 Walter Hammond Place"), true);
+  assert.equal(bundle.includes("LAW OFFICES OF TEJAS S. KAPADIA PC"), true);
+  assert.equal(bundle.includes("KapadiaContinuation"), true);
+  for (const page of ["public/commands.html", "public/taskpane.html", "dist/commands.html", "dist/taskpane.html"]) {
+    assert.equal(readFileSync(resolve(root, page), "utf8").includes("kapadia.js?v=1.1.5"), true, page);
+  }
   assert.equal(bundle.includes("runInsert"), true);
   assert.equal(bundle.includes("KapadiaLaw.Letterhead"), true);
   assert.equal(bundle.includes("needs-title-page"), false);

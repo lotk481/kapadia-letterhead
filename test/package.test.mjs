@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import {
+  buildContinuationPayload,
   buildInsertPayload,
   buildSampleLetter,
   extractHeaderInner,
@@ -19,6 +20,7 @@ const source = {
   headerXml: readFileSync(resolve(root, "src/letterhead/source/header2.xml"), "utf8"),
   headerRels: readFileSync(resolve(root, "src/letterhead/source/header2.xml.rels"), "utf8"),
   logo: readFileSync(resolve(root, "src/letterhead/source/logo.png")),
+  continuationXml: readFileSync(resolve(root, "src/letterhead/source/header1.xml"), "utf8"),
 };
 
 const EXPECTED_TEXT = [
@@ -107,8 +109,11 @@ test("sample letter keeps body text and puts the exact header on page 1 only", (
   assert.equal(parts.get("word/_rels/header2.xml.rels").toString("utf8"), source.headerRels);
   assert.equal(sha(parts.get("word/media/kapadia_lh_logo1.png")), sha(source.logo));
   const header1 = parts.get("word/header1.xml").toString("utf8");
+  assert.equal(header1, source.continuationXml);
   assert.equal(header1.includes("Waldwick"), false);
-  assert.equal(header1.includes("KAPADIA"), false);
+  assert.ok(header1.includes("LAW OFFICES OF TEJAS S. KAPADIA PC"));
+  assert.ok(header1.includes("> PAGE <"));
+  assert.ok(header1.includes('w:pos="9346"'));
   const documentXml = parts.get("word/document.xml").toString("utf8");
   assert.deepEqual(textNodes(documentXml), page1.concat(page2));
   assert.equal(documentXml.includes("Waldwick"), false);

@@ -6,16 +6,23 @@ import test from "node:test";
 import { insertLetterhead, removeLetterhead } from "../src/addin/apply.js";
 import { createSession, HEADER_DISTANCE_POINTS, LETTERHEAD_TAG } from "../src/addin/word.js";
 import { firstSectionHasTitlePg } from "../src/addin/zip-read.js";
-import { buildInsertPayload, buildSampleLetter } from "../src/letterhead/package.mjs";
+import { buildContinuationPayload, buildInsertPayload, buildSampleLetter } from "../src/letterhead/package.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const source = {
   headerXml: readFileSync(resolve(root, "src/letterhead/source/header2.xml"), "utf8"),
   headerRels: readFileSync(resolve(root, "src/letterhead/source/header2.xml.rels"), "utf8"),
   logo: readFileSync(resolve(root, "src/letterhead/source/logo.png")),
+  continuationXml: readFileSync(resolve(root, "src/letterhead/source/header1.xml"), "utf8"),
 };
 const payload = buildInsertPayload(source);
-const letterheadPayload = { ooxml: payload.ooxml, base64: payload.base64 };
+const continuation = buildContinuationPayload(source.continuationXml);
+const letterheadPayload = {
+  ooxml: payload.ooxml,
+  base64: payload.base64,
+  header: { xml: source.headerXml, rels: source.headerRels },
+  continuation,
+};
 
 function createHost(options = {}) {
   const state = {
@@ -118,6 +125,12 @@ function createHost(options = {}) {
                   get leftMargin() {
                     return options.leftMarginPoints ?? 72;
                   },
+                  get rightMargin() {
+                    return options.rightMarginPoints ?? options.leftMarginPoints ?? 72;
+                  },
+                  get pageWidth() {
+                    return options.pageWidthPoints ?? 612;
+                  },
                   set differentFirstPageHeaderFooter(value) {
                     state.calls.push(["flag", value]);
                     if (options.failFlag) throw new Error("page setup unsupported");
@@ -155,16 +168,21 @@ function createHost(options = {}) {
                         insertOoxml(ooxml, loc) {
                           state.calls.push(["ooxml", type, loc]);
                           state.lastOoxml = String(ooxml);
+                          state.ooxmlByType = state.ooxmlByType || {};
+                          state.ooxmlByType[type] = String(ooxml);
                           if (options.failOoxml) throw new Error("ooxml failed");
-                          if (!String(ooxml).includes("29 Walter Hammond Place")) {
+                          const text = String(ooxml);
+                          const continuationHeader = text.includes("LAW OFFICES OF TEJAS S. KAPADIA PC") && text.includes("Page") && !text.includes("29 Walter Hammond Place");
+                          if (!continuationHeader && !text.includes("29 Walter Hammond Place")) {
                             throw new Error("ooxml is missing the letterhead");
                           }
-                          state.headers[type] = "29 Walter Hammond Place KAPADIA";
+                          state.headers[type] = continuationHeader ? "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2" : "29 Walter Hammond Place KAPADIA";
                         },
                         insertFileFromBase64(b64, loc) {
                           state.calls.push(["base64", type, loc]);
-                          if (b64 !== letterheadPayload.base64) throw new Error("unexpected package");
-                          state.headers[type] = "29 Walter Hammond Place KAPADIA";
+                          if (typeof b64 !== "string" || b64.length < 100) throw new Error("unexpected package");
+                          if (type === "FirstPage" && b64 !== letterheadPayload.base64) throw new Error("unexpected package");
+                          state.headers[type] = type === "Primary" ? "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2" : "29 Walter Hammond Place KAPADIA";
                         },
                       };
                     },
@@ -241,7 +259,8 @@ test("insert turns on different first page, sets header distance, and replaces t
   assert.equal(result.placement, "first-page");
   assert.equal(host.state.bodyReads, 0);
   assert.equal(host.state.fileReads, 0);
-  assert.equal(host.state.headers.Primary, "");
+  assert.equal(host.state.headers.Primary, "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2");
+  assert.ok(host.state.calls.some((call) => call[0] === "ooxml" && call[1] === "Primary"));
   const flat = host.state.calls.flat();
   assert.ok(flat.indexOf("flag") < flat.indexOf("ooxml"));
   assert.ok(host.state.calls.some((call) => call[0] === "flag" && call[1] === true));
@@ -345,7 +364,7 @@ test("remove clears the letterhead header and leaves other headers and the lette
   const result = await removeLetterhead(session);
   assert.equal(result.removed, true);
   assert.equal(host.state.headers.FirstPage, "");
-  assert.equal(host.state.headers.Primary, "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2");
+  assert.equal(host.state.headers.Primary, "");
   assert.equal(host.state.bodyReads, 0);
   assert.equal(host.state.controls.some((item) => !item.deleted), false);
   assert.deepEqual(host.state.paragraphs, ["Dear Client,", "Please review the enclosed trust."]);
@@ -357,7 +376,7 @@ test("header range insert carries its own style, the margin indent, and a sentin
   const result = await insertLetterhead(session, letterheadPayload);
   assert.equal(result.placement, "first-page");
   assert.equal(host.state.fileReads, 0);
-  const ooxml = host.state.lastOoxml;
+  const ooxml = host.state.ooxmlByType.FirstPage;
   assert.ok(ooxml.includes('w:styleId="KapadiaLetterhead"'));
   assert.equal(ooxml.includes("tblpPr"), false);
   assert.ok(ooxml.includes('<w:tblInd w:w="-173" w:type="dxa"/>'));
@@ -367,6 +386,13 @@ test("header range insert carries its own style, the margin indent, and a sentin
   assert.ok(host.state.calls.some((call) => call[0] === "tail-style" && call[2] === "Kapadia Letterhead"));
   assert.equal(host.state.tail.spaceAfter, 0);
   assert.equal(host.state.tail.font.size, 1);
+  const primary = host.state.ooxmlByType.Primary;
+  assert.ok(primary.includes('w:pos="9000"'));
+  assert.ok(primary.includes('w:val="clear" w:pos="4680"'));
+  assert.ok(primary.includes("KapadiaContinuation"));
+  assert.ok(primary.includes("PAGE"));
+  assert.equal(primary.includes("29 Walter Hammond Place"), false);
+  assert.equal(primary.includes('w:val="center"'), false);
 });
 
 test("when Word keeps a different header distance, the safe document replace is tried first", async () => {

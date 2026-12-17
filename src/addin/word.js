@@ -1,8 +1,9 @@
 import { firstSectionHasTitlePg } from "./zip-read.js";
 import { isEmptyHeader, isLetterhead } from "./detect.js";
 import { layoutBodyForWeb } from "../letterhead/web-layout.mjs";
+import { continuationHeaderXml, continuationInsertBytes, firstSectionPageBox } from "../letterhead/continuation.mjs";
 import { addFirstPageLetterhead, firstSectionLeftMargin, replaceBlockedReason } from "../letterhead/first-page-header.mjs";
-import { LETTERHEAD_STYLE_NAME, ooxmlForHeaderRange } from "../letterhead/header-range.mjs";
+import { CONTINUATION_STYLE_NAME, LETTERHEAD_STYLE_NAME, ooxmlForContinuationRange, ooxmlForHeaderRange } from "../letterhead/header-range.mjs";
 import { readAllEntries } from "./zip-read.js";
 
 /** 518 twips, the template's distance from the page edge to the header. */
@@ -188,7 +189,7 @@ async function placeBodyLetterhead(Word, payload, method) {
  * keeps that paragraph's style (Header). The header OOXML ends with an empty
  * sentinel for that merge; make it one point tall again.
  */
-async function tidyHeaderTail(Word, type) {
+async function tidyHeaderTail(Word, type, styleName = LETTERHEAD_STYLE_NAME) {
   try {
     await Word.run(async (context) => {
       const last = context.document.sections.getFirst().getHeader(type).paragraphs.getLast();
@@ -196,7 +197,7 @@ async function tidyHeaderTail(Word, type) {
       await context.sync();
       if ((last.text || "").trim() !== "") return;
       try {
-        last.style = LETTERHEAD_STYLE_NAME;
+        last.style = styleName;
         await context.sync();
       } catch (error) {
         console.warn("Letterhead style was not applied to the last header paragraph.", error);
@@ -263,6 +264,38 @@ export function createSession({ Word, Office }) {
       } catch (error) {
         console.warn("Could not read the header distance.", error);
         return null;
+      }
+    },
+
+    /** Page width and side margins of the first section, in twips. */
+    async firstSectionPageTwips() {
+      try {
+        const box = await Word.run(async (context) => {
+          const setup = context.document.sections.getFirst().pageSetup;
+          setup.load("pageWidth,leftMargin,rightMargin");
+          await context.sync();
+          return {
+            pageWidth: Number(setup.pageWidth),
+            left: Number(setup.leftMargin),
+            right: Number(setup.rightMargin),
+          };
+        });
+        const twips = (points) => (Number.isFinite(points) && points > 0 ? Math.round(points * 20) : NaN);
+        const page = { pageWidth: twips(box.pageWidth), left: twips(box.left), right: twips(box.right) };
+        if ([page.pageWidth, page.left, page.right].every(Number.isFinite)) return page;
+      } catch (error) {
+        // Word on the web: read the section from the package instead.
+      }
+      try {
+        if (!Office.context.document.getFileAsync || !Office.FileType) return { pageWidth: NaN, left: NaN, right: NaN };
+        const bytes = await readCompressedDocument(Office);
+        if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MAX_PEEK_BYTES) return { pageWidth: NaN, left: NaN, right: NaN };
+        const entries = await readAllEntries(bytes);
+        const doc = entries.find((entry) => entry.name === "word/document.xml");
+        return doc ? firstSectionPageBox(new TextDecoder().decode(doc.data)) : { pageWidth: NaN, left: NaN, right: NaN };
+      } catch (error) {
+        console.warn("Could not read the page size.", error);
+        return { pageWidth: NaN, left: NaN, right: NaN };
       }
     },
 
@@ -339,7 +372,10 @@ export function createSession({ Word, Office }) {
         const logo = await logoFromPayload(payload);
         const options = fileInsertOptions(req);
         for (const withoutLinks of [false, true]) {
-          const next = await addFirstPageLetterhead(current, payload.header, logo, { withoutLinks });
+          const next = await addFirstPageLetterhead(current, payload.header, logo, {
+            withoutLinks,
+            continuationXml: payload.continuation && payload.continuation.xml,
+          });
           if (next.byteLength > MAX_REPLACE_BYTES) return false;
           try {
             await Word.run(async (context) => {
@@ -360,17 +396,30 @@ export function createSession({ Word, Office }) {
 
     async replaceHeader(kind, payload, options = {}) {
       const type = headerType(Word, kind);
+      const continuation = options.continuation === true;
       try {
-        const ooxml = ooxmlForHeaderRange(payload.ooxml, Number(options.leftTwips));
+        const ooxml = continuation
+          ? ooxmlForContinuationRange(payload.ooxml, options.page)
+          : ooxmlForHeaderRange(payload.ooxml, Number(options.leftTwips));
         await Word.run(async (context) => {
           const header = context.document.sections.getFirst().getHeader(type);
           header.getRange().insertOoxml(ooxml, Word.InsertLocation.replace);
           await context.sync();
         });
-        await tidyHeaderTail(Word, type);
+        await tidyHeaderTail(Word, type, continuation ? CONTINUATION_STYLE_NAME : LETTERHEAD_STYLE_NAME);
         return;
       } catch (error) {
         console.warn("insertOoxml did not apply the letterhead; trying the docx package.", error);
+      }
+      if (continuation && payload.xml) {
+        const xml = continuationHeaderXml(payload.xml, options.page);
+        const bytes = await continuationInsertBytes(xml);
+        await Word.run(async (context) => {
+          const header = context.document.sections.getFirst().getHeader(type);
+          header.getRange().insertFileFromBase64(bytesToBase64(bytes), Word.InsertLocation.replace);
+          await context.sync();
+        });
+        return;
       }
       await Word.run(async (context) => {
         const header = context.document.sections.getFirst().getHeader(type);

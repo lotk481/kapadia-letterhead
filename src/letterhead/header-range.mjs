@@ -22,6 +22,7 @@
  * anchor when the letterhead was in the body, and the same markup in the
  * header would split the rule from the attorney lines if it were ignored.
  */
+import { continuationHeaderXml } from "./continuation.mjs";
 import { headerForLeftMargin } from "./first-page-header.mjs";
 
 export const LETTERHEAD_STYLE_ID = "KapadiaLetterhead";
@@ -42,12 +43,40 @@ export const SENTINEL_PARAGRAPH =
   '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>' +
   '<w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
 
-/** Gives every paragraph the letterhead style (pStyle must come first in pPr). */
-export function styleParagraphs(xml) {
+/** Gives every paragraph the named style (pStyle must come first in pPr). */
+export function styleParagraphs(xml, styleId = LETTERHEAD_STYLE_ID) {
   return xml
     .replace(/<w:p>(?!<w:pPr>)/g, "<w:p><w:pPr></w:pPr>")
-    .replace(/<w:p>\s*<w:pPr>(?!<w:pStyle)/g, '<w:p><w:pPr><w:pStyle w:val="' + LETTERHEAD_STYLE_ID + '"/>')
+    .replace(/<w:p>\s*<w:pPr>(?!<w:pStyle)/g, '<w:p><w:pPr><w:pStyle w:val="' + styleId + '"/>')
     .replace(/<w:pPr><\/w:pPr>/g, "");
+}
+
+/**
+ * Continuation paragraphs carry this style so Word does not fall back to
+ * Header, whose first tab stop is centered at 4680.
+ */
+export const CONTINUATION_STYLE_ID = "KapadiaContinuation";
+export const CONTINUATION_STYLE_NAME = "Kapadia Continuation";
+
+export const CONTINUATION_STYLE_XML =
+  '<w:style w:type="paragraph" w:customStyle="1" w:styleId="' + CONTINUATION_STYLE_ID + '">' +
+  '<w:name w:val="' + CONTINUATION_STYLE_NAME + '"/><w:uiPriority w:val="99"/><w:semiHidden/>' +
+  '<w:pPr><w:widowControl w:val="0"/><w:snapToGrid w:val="0"/>' +
+  '<w:spacing w:before="0" w:after="440" w:line="240" w:lineRule="auto"/>' +
+  '<w:ind w:left="0" w:right="0" w:firstLine="0"/>' +
+  '<w:tabs><w:tab w:val="clear" w:pos="4680"/></w:tabs></w:pPr>' +
+  '<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/>' +
+  '<w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr></w:style>';
+
+export const CONTINUATION_SENTINEL =
+  '<w:p><w:pPr><w:pStyle w:val="' + CONTINUATION_STYLE_ID + '"/>' +
+  '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>' +
+  '<w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+
+function stylesForContinuation(stylesXml) {
+  let s = stylesForRange(stylesXml);
+  if (!s.includes('w:styleId="' + CONTINUATION_STYLE_ID + '"')) s = s.replace("</w:styles>", CONTINUATION_STYLE_XML + "</w:styles>");
+  return s;
 }
 
 function stylesForRange(stylesXml) {
@@ -86,5 +115,25 @@ export function ooxmlForHeaderRange(ooxml, leftTwips) {
     return doc.slice(0, bodyAt + "<w:body>".length) + inner + doc.slice(stop);
   });
   out = mapPart(out, "/word/styles.xml", stylesForRange);
+  return out;
+}
+
+/**
+ * Flat OPC for Range.insertOoxml into the primary header (pages 2+).
+ * page: { pageWidth, left, right } in twips. Missing values use a letter
+ * page with 1 inch margins, so the right tab is 9000.
+ */
+export function ooxmlForContinuationRange(ooxml, page) {
+  let out = mapPart(ooxml, "/word/document.xml", (doc) => {
+    const bodyAt = doc.indexOf("<w:body>");
+    const sectAt = doc.lastIndexOf("<w:sectPr");
+    if (bodyAt < 0) return doc;
+    const stop = sectAt > bodyAt ? sectAt : doc.lastIndexOf("</w:body>");
+    let inner = doc.slice(bodyAt + "<w:body>".length, stop);
+    if (inner.includes(CONTINUATION_SENTINEL)) return doc;
+    inner = styleParagraphs(continuationHeaderXml(inner, page), CONTINUATION_STYLE_ID) + CONTINUATION_SENTINEL;
+    return doc.slice(0, bodyAt + "<w:body>".length) + inner + doc.slice(stop);
+  });
+  out = mapPart(out, "/word/styles.xml", stylesForContinuation);
   return out;
 }

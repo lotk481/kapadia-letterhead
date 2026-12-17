@@ -12,6 +12,7 @@
  * supported in Word on the web).
  */
 import { readAllEntries, writeZip } from "../addin/zip-read.js";
+import { installContinuationHeader } from "./continuation.mjs";
 
 export const HEADER_PART = "word/kapadiaLetterhead1.xml";
 export const HEADER_RELS_PART = "word/_rels/kapadiaLetterhead1.xml.rels";
@@ -186,6 +187,8 @@ export function headerWithoutLinks(headerXml) {
 /**
  * docBytes: the open document (Office.FileType.Compressed).
  * header: { xml, rels } of the firm first-page header; logo: PNG bytes.
+ * options.continuationXml, when set, also writes the pages-2+ header into the
+ * default header unless that header already has someone else's text.
  * Returns new docx bytes.
  */
 export async function addFirstPageLetterhead(docBytes, header, logo, options = {}) {
@@ -205,9 +208,19 @@ export async function addFirstPageLetterhead(docBytes, header, logo, options = {
       byName.set(name, e);
     }
   };
-  set("word/document.xml", documentXmlWithFirstPageHeader(originalDoc));
-  set("word/_rels/document.xml.rels", relsWithHeader(dec(byName.get("word/_rels/document.xml.rels").data)));
-  set("[Content_Types].xml", contentTypesWithHeader(dec(byName.get("[Content_Types].xml").data)));
+  let documentXml = documentXmlWithFirstPageHeader(originalDoc);
+  let relsXml = relsWithHeader(dec(byName.get("word/_rels/document.xml.rels").data));
+  let typesXml = contentTypesWithHeader(dec(byName.get("[Content_Types].xml").data));
+  if (options.continuationXml) {
+    const installed = installContinuationHeader(documentXml, relsXml, typesXml, byName, options.continuationXml);
+    documentXml = installed.documentXml;
+    relsXml = installed.relsXml;
+    typesXml = installed.typesXml;
+    for (const [name, entry] of byName) if (!entries.some((item) => item.name === name)) entries.push(entry);
+  }
+  set("word/document.xml", documentXml);
+  set("word/_rels/document.xml.rels", relsXml);
+  set("[Content_Types].xml", typesXml);
   set(HEADER_PART, headerXml);
   set(HEADER_RELS_PART, headerRelsForPackage(header.rels));
   set(LOGO_PART, logo);
