@@ -107,7 +107,9 @@ export function headerTextForDetect(xml) {
 
 export function headerXmlIsEmpty(xml) {
   if (!xml) return true;
-  if (/<w:(?:drawing|pict|object|tbl)\b/.test(xml)) return false;
+  // Word on the web's blank header is a 3-column table with no text. The table
+  // itself is not content. A drawing, picture, object, or field is.
+  if (/<w:(?:drawing|pict|object|fldSimple|fldChar)\b/.test(xml)) return false;
   return headerTextForDetect(xml).trim() === "";
 }
 

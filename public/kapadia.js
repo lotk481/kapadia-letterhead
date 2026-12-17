@@ -38,7 +38,7 @@ var KapadiaLetterhead = (() => {
     return /Page\s*(?:\d+|PAGE)\b/i.test(value);
   }
   function isEmptyHeader(text) {
-    return String(text || "").replace(/\s+/g, "") === "";
+    return String(text || "").replace(/[\s\u0007\u000b\u00a0]+/g, "") === "";
   }
 
   // src/addin/apply.js
@@ -414,7 +414,7 @@ var KapadiaLetterhead = (() => {
   }
   function headerXmlIsEmpty(xml) {
     if (!xml) return true;
-    if (/<w:(?:drawing|pict|object|tbl)\b/.test(xml)) return false;
+    if (/<w:(?:drawing|pict|object|fldSimple|fldChar)\b/.test(xml)) return false;
     return headerTextForDetect(xml).trim() === "";
   }
   function defaultHeaderIsReplaceable(xml) {

@@ -14,6 +14,7 @@ import {
   continuationTabTwips,
   defaultHeaderIsReplaceable,
   headerXmlIsEmpty,
+  installContinuationHeader,
 } from "../src/letterhead/continuation.mjs";
 import { addFirstPageLetterhead } from "../src/letterhead/first-page-header.mjs";
 import { ooxmlForContinuationRange } from "../src/letterhead/header-range.mjs";
@@ -63,6 +64,64 @@ test("an empty header, our continuation header, and the page-1 letterhead can be
   assert.equal(defaultHeaderIsReplaceable(source.continuationXml), true);
   assert.equal(defaultHeaderIsReplaceable(source.headerXml), true);
   assert.equal(defaultHeaderIsReplaceable('<w:hdr xmlns:w="x"><w:p><w:r><w:t>CONFIDENTIAL DRAFT</w:t></w:r></w:p></w:hdr>'), false);
+});
+
+const WEB_BLANK_HEADER_TABLE =
+  '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto" /><w:tblLook w:val="06A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="1" w:noVBand="1" /></w:tblPr><w:tblGrid><w:gridCol w:w="3120" /><w:gridCol w:w="3120" /><w:gridCol w:w="3120" /></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="300" /></w:trPr><w:tc><w:tcPr><w:tcW w:w="3120" w:type="dxa" /></w:tcPr><w:p><w:pPr><w:pStyle w:val="Header" /><w:ind w:left="-115" /></w:pPr></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="3120" w:type="dxa" /></w:tcPr><w:p><w:pPr><w:pStyle w:val="Header" /><w:jc w:val="center" /></w:pPr></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="3120" w:type="dxa" /></w:tcPr><w:p><w:pPr><w:pStyle w:val="Header" /><w:ind w:right="-115" /><w:jc w:val="right" /></w:pPr></w:p></w:tc></w:tr></w:tbl><w:p><w:pPr><w:pStyle w:val="Header" /></w:pPr></w:p>';
+
+function headerDocument(inner) {
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' + inner + "</w:hdr>";
+}
+
+test("Word on the web's blank 3-column header table is replaced, and a table with content is kept", () => {
+  const blank = headerDocument(WEB_BLANK_HEADER_TABLE);
+  const withText = headerDocument(WEB_BLANK_HEADER_TABLE.replace("</w:p></w:tc>", '<w:r><w:t>Keep this</w:t></w:r></w:p></w:tc>'));
+  const withDrawing = headerDocument(WEB_BLANK_HEADER_TABLE.replace("</w:p></w:tc>", "<w:r><w:drawing/></w:r></w:p></w:tc>"));
+  const withField = headerDocument(WEB_BLANK_HEADER_TABLE.replace("</w:p></w:tc>", '<w:r><w:fldChar w:fldCharType="begin"/></w:r></w:p></w:tc>'));
+  assert.equal(headerXmlIsEmpty(blank), true);
+  assert.equal(headerXmlIsEmpty(withText), false);
+  assert.equal(headerXmlIsEmpty(withDrawing), false);
+  assert.equal(headerXmlIsEmpty(withField), false);
+  assert.equal(headerXmlIsEmpty(headerDocument(WEB_BLANK_HEADER_TABLE + '<w:fldSimple w:instr=" PAGE "/>')), false);
+
+  const documentXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    "<w:body><w:p><w:r><w:t>Dear Client:</w:t></w:r></w:p>" +
+    '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/>' +
+    '<w:pgSz w:w="12240" w:h="15840"/>' +
+    '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720"/>' +
+    "</w:sectPr></w:body></w:document>";
+  const rels =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rIdH" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>' +
+    "</Relationships>";
+  const types =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' +
+    "</Types>";
+  const install = (headerXml) => {
+    const byName = new Map([["word/header1.xml", { name: "word/header1.xml", data: new TextEncoder().encode(headerXml) }]]);
+    const installed = installContinuationHeader(documentXml, rels, types, byName, source.continuationXml);
+    return {
+      header: new TextDecoder().decode(byName.get("word/header1.xml").data),
+      refs: (installed.documentXml.match(/<w:headerReference\b[^>]*w:type="default"/g) || []).length,
+    };
+  };
+
+  const replaced = install(blank);
+  assert.equal(replaced.refs, 1);
+  assert.ok(replaced.header.includes("LAW OFFICES OF TEJAS S. KAPADIA PC"));
+  assert.ok(replaced.header.includes("> PAGE <"));
+  assert.equal(replaced.header.includes("<w:tbl"), false);
+
+  for (const kept of [withText, withDrawing, withField]) {
+    const result = install(kept);
+    assert.equal(result.header, kept);
+    assert.equal(result.refs, 1);
+  }
 });
 
 test("document replace writes the continuation header at 9000 and a second insert does not duplicate it", async () => {

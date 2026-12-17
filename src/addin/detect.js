@@ -18,5 +18,7 @@ export function isContinuationHeader(text) {
 }
 
 export function isEmptyHeader(text) {
-  return String(text || "").replace(/\s+/g, "") === "";
+  // Word on the web's blank 3-column header reports cell markers (\u0007) and
+  // paragraph marks, with no visible text.
+  return String(text || "").replace(/[\s\u0007\u000b\u00a0]+/g, "") === "";
 }

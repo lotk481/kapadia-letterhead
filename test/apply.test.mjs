@@ -68,6 +68,8 @@ test("detects the page-1 letterhead and the continuation header separately", () 
   assert.equal(isContinuationHeader("CONFIDENTIAL DRAFT"), false);
   assert.equal(isEmptyHeader(""), true);
   assert.equal(isEmptyHeader("\r\n"), true);
+  assert.equal(isEmptyHeader("\r\u0007\r\u0007\r\u0007\r"), true);
+  assert.equal(isEmptyHeader(" \t\u00a0\u000b"), true);
   assert.equal(isEmptyHeader("Page 2"), false);
 });
 
@@ -97,6 +99,11 @@ test("a custom primary header is left alone and our continuation header is rewri
   assert.equal(ours.calls.includes("clear:Primary"), false);
   assert.equal(ours.calls.filter((call) => call === "replace:Primary").length, 1);
   assert.equal(ours.headers.Primary, "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2");
+
+  const blankTable = session({ enable: true, primary: "\r\u0007\r\u0007\r\u0007\r" });
+  await insertLetterhead(blankTable, payload);
+  assert.equal(blankTable.calls.filter((call) => call === "replace:Primary").length, 1);
+  assert.equal(blankTable.headers.Primary, "LAW OFFICES OF TEJAS S. KAPADIA PC Page 2");
 });
 
 test("when Different First Page cannot be turned on, the letterhead is placed at the start of the letter", async () => {

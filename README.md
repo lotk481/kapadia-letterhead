@@ -82,7 +82,7 @@ To update the letterhead later, replace `src/letterhead/source/header2.xml` and 
 - When Different First Page cannot be turned on, Word on the web reads the open document and, for a letter with no comments, footnotes, endnotes, tracked changes, or content controls, adds the template’s first-page header (`w:titlePg`, header distance 518 twips) and the continuation header, then puts that copy back with `Document.insertFileFromBase64(..., "Replace")`. Styles and paragraph spacing are imported with the file. The same step sets the header distance to 0.36 inch when Different First Page is already on at some other distance. Microsoft’s API does not preserve document settings, and it has no option for comments, notes, or revisions. Letters that have those, or content controls, or Track Changes turned on, are not replaced. They get the letterhead at the **start** of the letter instead (`InsertLocation.start`, content control `KapadiaLaw.Letterhead`). A second click replaces that block. The continuation header is not added on that path, because Different First Page is off and it would show on page 1.
 - Remove Letterhead clears a primary header that is the continuation header. A custom primary header stays.
 
-Word on the web still has no page-setup API. `differentFirstPageHeaderFooter` is `WordApiDesktop` 1.3. The manifest is still version 1.1.1.0. The pages load `kapadia.js?v=1.1.5`.
+Word on the web still has no page-setup API. `differentFirstPageHeaderFooter` is `WordApiDesktop` 1.3. The manifest is still version 1.1.1.0. The pages load `kapadia.js?v=1.1.6`.
 
 ## Limits
 
@@ -114,5 +114,7 @@ The 1.1.3 web check saved w:header="720", a centered table, the original 9346 ta
 
 ### Continuation header (1.1.5)
 
-Pages 2 and later use `src/letterhead/source/header1.xml`: Calibri 8 pt, the firm name in `#1F2A44` with character spacing 20, “Page ” plus a PAGE field in `#404040`, and a single navy bottom border (`w:sz="6"`, `w:space="3"`, spacing after 440). The right tab is computed from the section (`pageWidth - left - right - 360`) and also clears the Header style’s center stop at 4680. The manifest stays 1.1.1.0. `commands.html` and `taskpane.html` load `kapadia.js?v=1.1.5`.
+Pages 2 and later use `src/letterhead/source/header1.xml`: Calibri 8 pt, the firm name in `#1F2A44` with character spacing 20, “Page ” plus a PAGE field in `#404040`, and a single navy bottom border (`w:sz="6"`, `w:space="3"`, spacing after 440). The right tab is computed from the section (`pageWidth - left - right - 360`) and also clears the Header style’s center stop at 4680. The manifest stays 1.1.1.0. `commands.html` and `taskpane.html` load `kapadia.js?v=1.1.6`.
+
+Word on the web starts a blank document with an empty three-column header table. That table has no text, fields, or pictures, so 1.1.6 treats it as an empty header and replaces it. A table that contains text, a field, or a drawing is left alone.
 
